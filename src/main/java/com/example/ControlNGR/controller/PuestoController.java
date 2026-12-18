@@ -33,9 +33,13 @@ public class PuestoController {
         return ResponseEntity.ok(puestoService.guardar(id, body));
     }
 
+    /** Con ocupantes, reemplazoId es el puesto al que pasan antes de borrarlo. */
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> eliminar(@PathVariable("id") Integer id) {
-        puestoService.eliminar(id);
-        return ResponseEntity.ok(Map.of("success", true, "message", "Puesto eliminado"));
+    public ResponseEntity<?> eliminar(@PathVariable("id") Integer id,
+                                      @RequestParam(value = "reemplazoId", required = false) Integer reemplazoId) {
+        int movidos = puestoService.eliminar(id, reemplazoId);
+        return ResponseEntity.ok(Map.of("success", true, "movidos", movidos, "message", movidos > 0
+                ? "Puesto eliminado: " + movidos + " empleado(s) pasaron al puesto elegido"
+                : "Puesto eliminado"));
     }
 }

@@ -136,15 +136,44 @@ public class PuestoService {
         return guardado;
     }
 
-    /** Solo se elimina si nadie lo ocupa (ni empleados inactivos); si no, se desactiva. */
+    /**
+     * Elimina un puesto. Si alguien lo ocupa (activo o no), hay que indicar el puesto de reemplazo: sus
+     * ocupantes pasan a él (cargo, departamento y rol) y luego se borra. Devuelve cuántos se movieron.
+     */
     @Transactional
-    public void eliminar(Integer id) {
+    public int eliminar(Integer id, Integer reemplazoId) {
         Puesto p = puestoRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Puesto no encontrado"));
-        int ocupantes = empleadoRepository.findByPuestoId(id).size();
-        if (ocupantes > 0) {
-            throw new IllegalArgumentException("Lo ocupan " + ocupantes + " empleado(s) (activos o no): desactívelo en su lugar.");
+        List<Empleado> ocupantes = empleadoRepository.findByPuestoId(id);
+        if (!ocupantes.isEmpty()) {
+            if (reemplazoId == null) {
+                throw new IllegalArgumentException("Lo ocupan " + ocupantes.size()
+                        + " empleado(s) (activos o no): elija el puesto al que pasarán.");
+            }
+            if (reemplazoId.equals(id)) throw new IllegalArgumentException("Elija un puesto distinto al que elimina");
+            Puesto destino = puestoRepository.findById(reemplazoId)
+                    .orElseThrow(() -> new IllegalArgumentException("Puesto de reemplazo no encontrado"));
+            if (!destino.asignable()) {
+                throw new IllegalArgumentException("El puesto " + destino.getNombre()
+                        + (destino.departamentoActivo() ? " está desactivado" : " es de un departamento desactivado")
+                        + ": elija otro para su personal.");
+            }
+            for (Empleado e : ocupantes) {
+                boolean estabaHabilitado = e.estaHabilitado();
+                boolean cambiaDepto = !Objects.equals(e.getDepartamentoId(), destino.getDepartamentoId());
+                boolean cambiaRol = e.getUsuario() != null && !destino.getRol().equalsIgnoreCase(e.getUsuario().getRol());
+                EmpleadoService.aplicarPuesto(e, destino);
+                if (cambiaRol) {
+                    e.getUsuario().setTipoUsuario(destino.getTipoUsuario());
+                    usuarioRepository.save(e.getUsuario());
+                }
+                empleadoRepository.save(e);
+                if (cambiaDepto || cambiaRol) horarioSemanalService.incorporarEmpleado(e);
+                if (!estabaHabilitado && e.estaHabilitado()) vacacionesService.procesarAniversariosEmpleado(e, LocalDate.now());
+            }
+            empleadoRepository.flush();
         }
         puestoRepository.delete(p);
+        return ocupantes.size();
     }
 
     private static Integer entero(Object v) {

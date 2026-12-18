@@ -37,8 +37,8 @@ public interface EmpleadoRepository extends JpaRepository<Empleado, Integer> {
     @Query("SELECT e FROM Empleado e WHERE e.usuario.activo = :activo")
     List<Empleado> findByUsuarioActivo(@Param("activo") Boolean usuarioActivo);
 
-    @Query("SELECT e FROM Empleado e WHERE LOWER(e.usuario.tipoUsuario.codigo) IN :roles " +
-           "AND e.activo = true AND e.usuario.activo = true")
+    @Query("SELECT e FROM Empleado e LEFT JOIN e.departamento d WHERE LOWER(e.usuario.tipoUsuario.codigo) IN :roles " +
+           "AND e.usuario.activo = true AND " + HABILITADO)
     List<Empleado> findActivosPorRoles(@Param("roles") List<String> roles);
 
     /** Personal activo cuyo rol marca asistencia con horario (configurable por rol en el panel admin):
@@ -57,15 +57,29 @@ public interface EmpleadoRepository extends JpaRepository<Empleado, Integer> {
     List<Empleado> buscarPorNombre(@Param("nombre") String nombre);
 
     // Contar empleados activos por lista de roles
-    @Query("SELECT COUNT(e) FROM Empleado e WHERE e.activo = true AND LOWER(e.usuario.tipoUsuario.codigo) IN :roles")
+    @Query("SELECT COUNT(e) FROM Empleado e LEFT JOIN e.departamento d WHERE " + HABILITADO + " AND LOWER(e.usuario.tipoUsuario.codigo) IN :roles")
     Long countByRolInAndActivoTrue(@Param("roles") List<String> roles);
+
+    // ==================== Personal habilitado ====================
+
+    /**
+     * Habilitado = empleado activo y su departamento activo (o sin departamento). Es la misma regla que
+     * Empleado.estaHabilitado() (ingreso y marcación); requiere el alias "d" para e.departamento.
+     */
+    String HABILITADO = "(e.activo = true AND (d IS NULL OR d.activo = true))";
+
+    @Query("SELECT e FROM Empleado e LEFT JOIN e.departamento d WHERE " + HABILITADO)
+    List<Empleado> findHabilitados();
 
     // ==================== Listas paginadas (el servidor filtra) ====================
 
     String DESDE = " FROM Empleado e LEFT JOIN e.usuario u LEFT JOIN u.tipoUsuario t LEFT JOIN e.departamento d ";
     String DESDE_FETCH = " FROM Empleado e LEFT JOIN FETCH e.usuario u LEFT JOIN FETCH u.tipoUsuario t LEFT JOIN FETCH e.departamento d ";
     /** El DNI solo se busca entre quienes el lector puede ver con DNI (todos, o los roles que administra). */
-    String FILTRO = "WHERE (:activo IS NULL OR e.activo = :activo) " +
+    String FILTRO = "WHERE (:estado = 'todos' " +
+            "  OR (:estado = 'activos' AND " + HABILITADO + ") " +
+            "  OR (:estado = 'inactivos' AND e.activo = false) " +
+            "  OR (:estado = 'depto_inactivo' AND e.activo = true AND d.activo = false)) " +
             "AND (:departamentoId IS NULL OR d.id = :departamentoId) " +
             "AND (:rol IS NULL OR t.codigo = :rol) " +
             "AND (:soloSolicitan = false OR t.puedeSolicitar = true) " +
@@ -73,7 +87,7 @@ public interface EmpleadoRepository extends JpaRepository<Empleado, Integer> {
             "     OR (e.dni LIKE :q AND (:dniTodos = true OR t.codigo IN :rolesDni)))";
 
     @Query(value = "SELECT e" + DESDE_FETCH + FILTRO, countQuery = "SELECT COUNT(e)" + DESDE + FILTRO)
-    Page<Empleado> buscarPagina(@Param("q") String q, @Param("activo") Boolean activo,
+    Page<Empleado> buscarPagina(@Param("q") String q, @Param("estado") String estado,
                                 @Param("departamentoId") Integer departamentoId, @Param("rol") String rol,
                                 @Param("dniTodos") boolean dniTodos, @Param("rolesDni") Collection<String> rolesDni,
                                 @Param("soloSolicitan") boolean soloSolicitan, Pageable pageable);
@@ -82,7 +96,7 @@ public interface EmpleadoRepository extends JpaRepository<Empleado, Integer> {
      * Quienes marcan asistencia, para el panel de reconocimiento facial. vista: todos, registrados,
      * sin_registrar, facial (su equipo marca con camara) o pendientes (equipo con camara y sin rostro).
      */
-    String FILTRO_FACIAL = "WHERE e.activo = true AND t.marcaAsistencia = true " +
+    String FILTRO_FACIAL = "WHERE " + HABILITADO + " AND t.marcaAsistencia = true " +
             "AND (:departamentoId IS NULL OR d.id = :departamentoId) " +
             "AND (:q IS NULL OR LOWER(e.nombre) LIKE :q OR e.dni LIKE :q) " +
             "AND (:vista = 'todos' " +
@@ -99,6 +113,6 @@ public interface EmpleadoRepository extends JpaRepository<Empleado, Integer> {
 
     /** Quienes marcan asistencia por departamento: [departamentoId, total, conRostro]. */
     @Query("SELECT d.id, COUNT(e), SUM(CASE WHEN EXISTS (SELECT 1 FROM RostroEmpleado r WHERE r.empleado = e) THEN 1 ELSE 0 END)" +
-           DESDE + "WHERE e.activo = true AND t.marcaAsistencia = true GROUP BY d.id")
+           DESDE + "WHERE " + HABILITADO + " AND t.marcaAsistencia = true GROUP BY d.id")
     List<Object[]> contarMarcanPorDepartamento();
 }

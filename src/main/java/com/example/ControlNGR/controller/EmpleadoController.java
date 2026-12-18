@@ -60,10 +60,12 @@ public class EmpleadoController {
 
     /** Departamentos activos (para formularios y filtros). */
     @GetMapping("/departamentos")
-    public ResponseEntity<?> departamentos() {
+    public ResponseEntity<?> departamentos(@RequestParam(value = "incluirInactivos", required = false) Boolean incluirInactivos) {
+        // Los desactivados solo se piden para filtrar y mostrar al personal que quedó en ellos
+        boolean todos = Boolean.TRUE.equals(incluirInactivos);
         return ResponseEntity.ok(departamentoRepository.findAllByOrderByNombreAsc().stream()
-                .filter(d -> Boolean.TRUE.equals(d.getActivo()))
-                .map(d -> Map.of("id", d.getId(), "nombre", d.getNombre()))
+                .filter(d -> todos || Boolean.TRUE.equals(d.getActivo()))
+                .map(d -> Map.of("id", d.getId(), "nombre", d.getNombre(), "activo", Boolean.TRUE.equals(d.getActivo())))
                 .toList());
     }
 
@@ -111,7 +113,7 @@ public class EmpleadoController {
 
     /**
      * Empleados por paginas con filtros (el servidor filtra; la pantalla recibe solo lo que muestra).
-     * estado: activos (por defecto), inactivos o todos. Con exportar=true se aceptan hasta 5000 por pagina.
+     * estado: activos (por defecto, empleado y departamento activos), inactivos, depto_inactivo o todos. Con exportar=true se aceptan hasta 5000 por pagina.
      * Para el admin y la gestion incluye si tiene rostro registrado.
      */
     @GetMapping("/pagina")

@@ -86,6 +86,12 @@ public class VacacionesService {
                 .filter(e -> departamentoId.equals(e.getDepartamentoId())).toList(), hoy);
     }
 
+    /** Al pasar un empleado de un departamento desactivado a uno activo: abona lo que cumplió mientras tanto. */
+    @Transactional
+    public int procesarAniversariosEmpleado(Empleado empleado, LocalDate hoy) {
+        return abonar(List.of(empleado), hoy);
+    }
+
     private int abonar(List<Empleado> empleados, LocalDate hoy) {
         LocalDate abonoDesde = parametroService.fecha(ParametroService.VACACIONES_ABONO_DESDE, hoy);
         BigDecimal diasPorAnio = parametroService.decimal(ParametroService.DIAS_VACACIONES_POR_ANIO, BigDecimal.valueOf(30));

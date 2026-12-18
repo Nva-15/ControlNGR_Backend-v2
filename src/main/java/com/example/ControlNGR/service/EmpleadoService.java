@@ -53,6 +53,9 @@ public class EmpleadoService {
     @Autowired
     private HorarioSemanalService horarioSemanalService;
 
+    @Autowired
+    private VacacionesService vacacionesService;
+
     /** Obtiene el perfil completo de un empleado. */
     public Map<String, Object> obtenerPerfilCompleto(Integer empleadoId) {
         Optional<Empleado> empleadoOpt = empleadoRepository.findById(empleadoId);
@@ -234,17 +237,41 @@ public class EmpleadoService {
     public org.springframework.data.domain.Page<Empleado> buscarPagina(String q, String estado, Integer departamentoId, String rol,
                                                                        com.example.ControlNGR.entity.Usuario lector,
                                                                        org.springframework.data.domain.Pageable pedido) {
-        Boolean activo = switch (estado == null ? "activos" : estado.trim().toLowerCase()) {
-            case "todos" -> null;
-            case "inactivos" -> false;
-            default -> true;
-        };
+        String filtroEstado = estadoLista(estado);
         boolean dniTodos = Roles.esAdmin(lector.getRol());
         java.util.List<String> rolesDni = dniTodos ? java.util.List.of() : Roles.PERSONAL.stream()
                 .filter(r -> Roles.puedeAdministrar(lector.getRol(), r)).toList();
-        return empleadoRepository.buscarPagina(com.example.ControlNGR.dto.Pagina.patron(q), activo, departamentoId,
+        return empleadoRepository.buscarPagina(com.example.ControlNGR.dto.Pagina.patron(q), filtroEstado, departamentoId,
                 rol == null || rol.isBlank() ? null : rol.trim().toLowerCase(), dniTodos,
                 rolesDni.isEmpty() ? java.util.List.of("-") : rolesDni, false, pedido);
+    }
+
+    /**
+     * Estado de las listas de personal: activos (por defecto: habilitados, es decir empleado y departamento
+     * activos), inactivos (empleado desactivado), depto_inactivo (empleado activo de un departamento
+     * desactivado) o todos.
+     */
+    public static String estadoLista(String estado) {
+        String e = estado == null ? "" : estado.trim().toLowerCase();
+        return switch (e) {
+            case "todos", "inactivos", "depto_inactivo" -> e;
+            default -> "activos";
+        };
+    }
+
+    /**
+     * Un empleado no se asigna a un departamento desactivado (no podría ingresar ni marcar). Si ya pertenece
+     * a él, se puede editar el resto de sus datos sin cambiarlo.
+     */
+    private com.example.ControlNGR.entity.Departamento departamentoAsignable(Integer departamentoId, Empleado actual) {
+        com.example.ControlNGR.entity.Departamento d = departamentoRepository.findById(departamentoId)
+                .orElseThrow(() -> new RuntimeException("Departamento no encontrado"));
+        boolean esElActual = actual != null && departamentoId.equals(actual.getDepartamentoId());
+        if (!Boolean.TRUE.equals(d.getActivo()) && !esElActual) {
+            throw new RuntimeException("El departamento " + d.getNombre()
+                    + " está desactivado: no se le pueden asignar empleados. Reactívelo o elija otro.");
+        }
+        return d;
     }
 
     /** Ids con rostro registrado dentro de una pagina. */
@@ -326,9 +353,9 @@ public class EmpleadoService {
         if (datos.getNivel() != null && !datos.getNivel().trim().isEmpty()) {
             empleado.setNivel(datos.getNivel().trim());
         }
+        boolean estabaHabilitado = empleado.estaHabilitado();
         if (datos.getDepartamentoId() != null) {
-            empleado.setDepartamento(departamentoRepository.findById(datos.getDepartamentoId())
-                    .orElseThrow(() -> new RuntimeException("Departamento no encontrado")));
+            empleado.setDepartamento(departamentoAsignable(datos.getDepartamentoId(), empleado));
         }
         if (datos.getEmail() != null && !datos.getEmail().trim().isEmpty()) {
             String emailLimpio = datos.getEmail().trim().toLowerCase();
@@ -389,8 +416,13 @@ public class EmpleadoService {
             usuarioRepository.save(usuario);
         }
         empleado = empleadoRepository.save(empleado);
-        // Reactivado o con un rol que ahora tiene horario: entra a la semana vigente y las futuras
+        // Reactivado, movido desde un departamento desactivado o con un rol que ahora tiene horario:
+        // entra a la semana vigente y las futuras
         horarioSemanalService.incorporarEmpleado(empleado);
+        if (!estabaHabilitado && empleado.estaHabilitado()) {
+            // Salió de un departamento desactivado: se abonan en el momento los periodos que cumplió
+            vacacionesService.procesarAniversariosEmpleado(empleado, java.time.LocalDate.now());
+        }
         return empleado;
     }
 
@@ -403,7 +435,7 @@ public class EmpleadoService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> perfilesPorDepartamento() {
         Map<Integer, List<Empleado>> porDepartamento = new java.util.TreeMap<>();
-        for (Empleado e : empleadoRepository.findByActivo(true)) {
+        for (Empleado e : empleadoRepository.findHabilitados()) {
             if (e.getDepartamento() != null) porDepartamento.computeIfAbsent(e.getDepartamento().getId(), k -> new java.util.ArrayList<>()).add(e);
         }
         List<Map<String, Object>> perfiles = new java.util.ArrayList<>();
@@ -456,8 +488,7 @@ public class EmpleadoService {
         // La foto solo cambia por POST /api/imagenes/upload (se ignora el campo "foto" del formulario)
         empleado.setActivo(datos.getActivo() == null || datos.getActivo());
         if (datos.getDepartamentoId() != null) {
-            empleado.setDepartamento(departamentoRepository.findById(datos.getDepartamentoId())
-                    .orElseThrow(() -> new RuntimeException("Departamento no encontrado")));
+            empleado.setDepartamento(departamentoAsignable(datos.getDepartamentoId(), null));
         }
         String identificador = datos.getIdentificador();
         if (identificador == null || identificador.trim().isEmpty()) {

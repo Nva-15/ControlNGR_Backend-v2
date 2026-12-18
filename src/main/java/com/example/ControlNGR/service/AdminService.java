@@ -63,7 +63,7 @@ public class AdminService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> rolesAsistencia() {
         Map<String, Long> activos = new HashMap<>();
-        for (Empleado e : empleadoRepository.findByActivo(true)) {
+        for (Empleado e : empleadoRepository.findHabilitados()) {
             if (e.getRol() != null) activos.merge(e.getRol().toLowerCase(), 1L, Long::sum);
         }
         return tipoUsuarioRepository.findAllByOrderByNivelJerarquiaDesc().stream()
@@ -271,8 +271,14 @@ public class AdminService {
         if (d.containsKey("descripcion")) dep.setDescripcion(texto(d, "descripcion"));
         if (d.containsKey("responsableId")) {
             Integer resp = entero(d, "responsableId");
-            if (resp != null && !empleadoRepository.existsById(resp)) {
-                throw new IllegalArgumentException("Empleado responsable no encontrado");
+            if (resp != null && !resp.equals(dep.getResponsableId())) {
+                Empleado responsable = empleadoRepository.findById(resp)
+                        .orElseThrow(() -> new IllegalArgumentException("Empleado responsable no encontrado"));
+                // Alguien de otro departamento desactivado no puede ingresar: no se le asigna como responsable
+                if (!responsable.departamentoActivo() && !java.util.Objects.equals(responsable.getDepartamentoId(), dep.getId())) {
+                    throw new IllegalArgumentException(responsable.getNombre()
+                            + " pertenece a un departamento desactivado: no puede ser responsable de otro.");
+                }
             }
             dep.setResponsableId(resp);
         }
@@ -450,8 +456,7 @@ public class AdminService {
     @Transactional(readOnly = true)
     public com.example.ControlNGR.dto.Pagina<Map<String, Object>> saldosPagina(String q, String estado, Integer departamentoId,
                                                                                String rol, Integer pagina, Integer tamano) {
-        Boolean activo = "todos".equalsIgnoreCase(estado) ? null : !"inactivos".equalsIgnoreCase(estado);
-        var page = empleadoRepository.buscarPagina(com.example.ControlNGR.dto.Pagina.patron(q), activo, departamentoId,
+        var page = empleadoRepository.buscarPagina(com.example.ControlNGR.dto.Pagina.patron(q), EmpleadoService.estadoLista(estado), departamentoId,
                 rol == null || rol.isBlank() ? null : rol.trim().toLowerCase(), true, List.of("-"), true,
                 com.example.ControlNGR.dto.Pagina.pedido(pagina, tamano, false));
         return com.example.ControlNGR.dto.Pagina.de(page, this::filaSaldo);
@@ -467,6 +472,7 @@ public class AdminService {
         m.put("rol", e.getRol());
         m.put("departamento", e.getDepartamentoNombre());
         m.put("activo", e.getActivo());
+        m.put("departamentoActivo", e.departamentoActivo());
         m.put("ingreso", e.getIngreso());
         m.put("vacaciones", resumen.get("vacaciones"));
         m.put("compensacion", resumen.get("compensacion"));

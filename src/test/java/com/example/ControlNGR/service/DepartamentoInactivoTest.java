@@ -82,4 +82,13 @@ class DepartamentoInactivoTest {
         assertTrue(usuario.getEmpleado().departamentoActivo());
         assertTrue(servicio.puedeIngresar(usuario));
     }
+
+    @Test
+    void estadoDeListasPorDefectoEsActivos() {
+        assertEquals("activos", EmpleadoService.estadoLista(null));
+        assertEquals("activos", EmpleadoService.estadoLista("cualquiera"));
+        assertEquals("depto_inactivo", EmpleadoService.estadoLista(" DEPTO_INACTIVO "));
+        assertEquals("inactivos", EmpleadoService.estadoLista("inactivos"));
+        assertEquals("todos", EmpleadoService.estadoLista("todos"));
+    }
 }

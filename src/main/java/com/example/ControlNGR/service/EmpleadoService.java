@@ -14,11 +14,13 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.ControlNGR.dto.EmpleadoRequestDTO;
 import com.example.ControlNGR.entity.DocumentoIdentidad;
 import com.example.ControlNGR.entity.Empleado;
+import com.example.ControlNGR.entity.Puesto;
 import com.example.ControlNGR.entity.Saldo;
 import com.example.ControlNGR.entity.TipoSaldo;
 import com.example.ControlNGR.entity.Usuario;
 import com.example.ControlNGR.repository.DepartamentoRepository;
 import com.example.ControlNGR.repository.EmpleadoRepository;
+import com.example.ControlNGR.repository.PuestoRepository;
 import com.example.ControlNGR.repository.SaldoRepository;
 import com.example.ControlNGR.repository.UsuarioRepository;
 import com.example.ControlNGR.security.Roles;
@@ -56,6 +58,9 @@ public class EmpleadoService {
     @Autowired
     private VacacionesService vacacionesService;
 
+    @Autowired
+    private PuestoRepository puestoRepository;
+
     /** Obtiene el perfil completo de un empleado. */
     public Map<String, Object> obtenerPerfilCompleto(Integer empleadoId) {
         Optional<Empleado> empleadoOpt = empleadoRepository.findById(empleadoId);
@@ -68,7 +73,7 @@ public class EmpleadoService {
             perfil.put("dni", empleado.getDni());
             perfil.put("nombre", empleado.getNombre());
             perfil.put("cargo", empleado.getCargo());
-            perfil.put("nivel", empleado.getNivel());
+            perfil.put("puestoId", empleado.getPuestoId());
             perfil.put("username", empleado.getUsername());
             perfil.put("email", empleado.getEmail());
             perfil.put("rol", empleado.getRol());
@@ -260,18 +265,30 @@ public class EmpleadoService {
     }
 
     /**
-     * Un empleado no se asigna a un departamento desactivado (no podría ingresar ni marcar). Si ya pertenece
-     * a él, se puede editar el resto de sus datos sin cambiarlo.
+     * Puesto que se le puede asignar a alguien: activo y de un departamento activo (un desactivado no podría
+     * ingresar ni marcar). Si ya es su puesto actual se acepta igual, para editar el resto de sus datos.
      */
-    private com.example.ControlNGR.entity.Departamento departamentoAsignable(Integer departamentoId, Empleado actual) {
-        com.example.ControlNGR.entity.Departamento d = departamentoRepository.findById(departamentoId)
-                .orElseThrow(() -> new RuntimeException("Departamento no encontrado"));
-        boolean esElActual = actual != null && departamentoId.equals(actual.getDepartamentoId());
-        if (!Boolean.TRUE.equals(d.getActivo()) && !esElActual) {
-            throw new RuntimeException("El departamento " + d.getNombre()
+    public Puesto puestoAsignable(Integer puestoId, Empleado actual) {
+        if (puestoId == null) {
+            throw new RuntimeException("Elija el puesto del colaborador");
+        }
+        Puesto p = puestoRepository.findById(puestoId).orElseThrow(() -> new RuntimeException("Puesto no encontrado"));
+        if (actual != null && puestoId.equals(actual.getPuestoId())) return p;
+        if (!p.departamentoActivo()) {
+            throw new RuntimeException("El departamento " + p.getDepartamentoNombre()
                     + " está desactivado: no se le pueden asignar empleados. Reactívelo o elija otro.");
         }
-        return d;
+        if (!Boolean.TRUE.equals(p.getActivo())) {
+            throw new RuntimeException("El puesto " + p.getNombre() + " está desactivado: elija otro.");
+        }
+        return p;
+    }
+
+    /** El empleado toma de su puesto el cargo y el departamento (el rol se aplica a su usuario). */
+    static void aplicarPuesto(Empleado e, Puesto p) {
+        e.setPuesto(p);
+        e.setCargo(p.getNombre());
+        e.setDepartamento(p.getDepartamento());
     }
 
     /** Ids con rostro registrado dentro de una pagina. */
@@ -333,10 +350,8 @@ public class EmpleadoService {
         Empleado empleado = empleadoRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Empleado no encontrado"));
         if (soloDatosPersonales) {
-            // Rol, estado, cargo, departamento y fecha de ingreso (que define las vacaciones) los cambia su jefatura
-            datos.setCargo(null);
-            datos.setNivel(null);
-            datos.setDepartamentoId(null);
+            // Puesto (cargo, departamento y rol), estado y fecha de ingreso (que define las vacaciones) los cambia su jefatura
+            datos.setPuestoId(null);
             datos.setIngreso(null);
             datos.setActivo(null);
             datos.setUsuarioActivo(null);
@@ -347,16 +362,11 @@ public class EmpleadoService {
         if (datos.getNombre() != null && !datos.getNombre().trim().isEmpty()) {
             empleado.setNombre(datos.getNombre().trim());
         }
-        if (datos.getCargo() != null && !datos.getCargo().trim().isEmpty()) {
-            empleado.setCargo(datos.getCargo().trim());
-        }
-        if (datos.getNivel() != null && !datos.getNivel().trim().isEmpty()) {
-            empleado.setNivel(datos.getNivel().trim());
-        }
         boolean estabaHabilitado = empleado.estaHabilitado();
-        if (datos.getDepartamentoId() != null) {
-            empleado.setDepartamento(departamentoAsignable(datos.getDepartamentoId(), empleado));
-        }
+        // El cargo, el departamento y el rol salen del puesto (el controlador ya validó que puede asignar su rol)
+        Puesto puestoNuevo = puedeCambiarRol && datos.getPuestoId() != null && !datos.getPuestoId().equals(empleado.getPuestoId())
+                ? puestoAsignable(datos.getPuestoId(), empleado) : null;
+        if (puestoNuevo != null) aplicarPuesto(empleado, puestoNuevo);
         if (datos.getEmail() != null && !datos.getEmail().trim().isEmpty()) {
             String emailLimpio = datos.getEmail().trim().toLowerCase();
             if (!emailLimpio.contains("@") || !emailLimpio.contains(".")) {
@@ -396,9 +406,8 @@ public class EmpleadoService {
             if (!Boolean.TRUE.equals(empleado.getActivo())) {
                 usuario.setActivo(false);
             }
-            if (puedeCambiarRol && datos.getRol() != null && !datos.getRol().trim().isEmpty()
-                    && !datos.getRol().trim().equalsIgnoreCase(usuario.getRol())) {
-                usuario.setTipoUsuario(usuarioService.tipoPersonal(datos.getRol()));
+            if (puestoNuevo != null && !puestoNuevo.getRol().equalsIgnoreCase(usuario.getRol())) {
+                usuario.setTipoUsuario(puestoNuevo.getTipoUsuario());
             }
             if (puedeGestionarAcceso) {
                 if (datos.getUsername() != null && !datos.getUsername().trim().isEmpty()
@@ -427,41 +436,6 @@ public class EmpleadoService {
     }
 
     /** Crea un empleado nuevo junto con su usuario de acceso (usuario y contraseña inicial: DNI). */
-    /**
-     * Por departamento, el cargo, nivel y rol más comunes de su personal activo, para proponerlos al registrar
-     * a alguien nuevo (NOC → "Operador NOC", nivel NOC, rol NOC). Se basa en el personal operativo y los
-     * asistentes; si el equipo solo tiene jefaturas, en todos.
-     */
-    @Transactional(readOnly = true)
-    public List<Map<String, Object>> perfilesPorDepartamento() {
-        Map<Integer, List<Empleado>> porDepartamento = new java.util.TreeMap<>();
-        for (Empleado e : empleadoRepository.findHabilitados()) {
-            if (e.getDepartamento() != null) porDepartamento.computeIfAbsent(e.getDepartamento().getId(), k -> new java.util.ArrayList<>()).add(e);
-        }
-        List<Map<String, Object>> perfiles = new java.util.ArrayList<>();
-        porDepartamento.forEach((depto, lista) -> {
-            List<Empleado> base = lista.stream()
-                    .filter(e -> e.getRol() != null && (Roles.OPERATIVOS.contains(e.getRol().toLowerCase()) || Roles.ASISTENTE.equalsIgnoreCase(e.getRol())))
-                    .toList();
-            if (base.isEmpty()) base = lista;
-            Map<String, Object> p = new java.util.LinkedHashMap<>();
-            p.put("departamentoId", depto);
-            p.put("cargo", masComun(base.stream().map(Empleado::getCargo).toList()));
-            p.put("nivel", masComun(base.stream().map(Empleado::getNivel).toList()));
-            p.put("rol", masComun(base.stream().map(e -> e.getRol() == null ? null : e.getRol().toLowerCase()).toList()));
-            perfiles.add(p);
-        });
-        return perfiles;
-    }
-
-    /** Valor más frecuente (sin vacíos); a igual frecuencia, el primero en orden alfabético. */
-    static String masComun(List<String> valores) {
-        Map<String, Long> conteo = valores.stream().filter(v -> v != null && !v.isBlank()).map(String::trim)
-                .collect(Collectors.groupingBy(v -> v, java.util.TreeMap::new, Collectors.counting()));
-        return conteo.entrySet().stream().max(Map.Entry.<String, Long>comparingByValue()
-                .thenComparing(Map.Entry.comparingByKey(java.util.Comparator.reverseOrder()))).map(Map.Entry::getKey).orElse(null);
-    }
-
     public Empleado crearEmpleado(EmpleadoRequestDTO datos) {
         if (datos.getDni() == null || datos.getDni().trim().isEmpty()) {
             throw new RuntimeException("El número de documento es requerido");
@@ -479,17 +453,14 @@ public class EmpleadoService {
         empleado.setTipoDocumento(tipoDocumento);
         empleado.setDni(numeroDocumento);
         empleado.setNombre(datos.getNombre().trim());
-        empleado.setCargo(datos.getCargo());
-        empleado.setNivel(datos.getNivel());
         empleado.setDescripcion(datos.getDescripcion());
         empleado.setHobby(datos.getHobby());
         empleado.setCumpleanos(datos.getCumpleanos());
         empleado.setIngreso(datos.getIngreso());
         // La foto solo cambia por POST /api/imagenes/upload (se ignora el campo "foto" del formulario)
         empleado.setActivo(datos.getActivo() == null || datos.getActivo());
-        if (datos.getDepartamentoId() != null) {
-            empleado.setDepartamento(departamentoAsignable(datos.getDepartamentoId(), null));
-        }
+        Puesto puesto = puestoAsignable(datos.getPuestoId(), null);
+        aplicarPuesto(empleado, puesto);
         String identificador = datos.getIdentificador();
         if (identificador == null || identificador.trim().isEmpty()) {
             identificador = generarIdentificador(empleado.getNombre());
@@ -502,7 +473,7 @@ public class EmpleadoService {
         empleado.setEmail(email == null || email.isBlank() ? null : email.trim().toLowerCase());
 
         empleado = empleadoRepository.save(empleado);
-        usuarioService.crearParaEmpleado(empleado, datos.getUsername(), datos.getPassword(), datos.getRol());
+        usuarioService.crearParaEmpleado(empleado, datos.getUsername(), datos.getPassword(), puesto.getRol());
 
         for (TipoSaldo tipo : TipoSaldo.values()) {
             saldoRepository.save(new Saldo(empleado, tipo));
@@ -573,7 +544,6 @@ public class EmpleadoService {
                     datos.put("DNI", e.getDni());
                     datos.put("Nombre", e.getNombre());
                     datos.put("Cargo", e.getCargo());
-                    datos.put("Nivel", e.getNivel());
                     datos.put("Email", e.getEmail());
                     datos.put("Usuario", e.getUsername());
                     datos.put("Rol", e.getRol());

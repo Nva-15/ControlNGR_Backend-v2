@@ -3,21 +3,10 @@ package com.example.ControlNGR.service;
 import com.example.ControlNGR.security.Roles;
 import org.junit.jupiter.api.Test;
 
-import java.util.Arrays;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Valores que se proponen al registrar a alguien en un departamento, y quién puede cambiar roles. */
+/** Quién puede cambiar roles (al asignar un puesto se aplica el rol del puesto). */
 class PerfilDepartamentoTest {
-
-    @Test
-    void proponeLoMasComunDelEquipo() {
-        assertEquals("Operador NOC", EmpleadoService.masComun(List.of("Operador NOC", "Supervisor de NOC", "Operador NOC")));
-        assertEquals("A", EmpleadoService.masComun(List.of("B", "A")), "a igual frecuencia, el primero alfabéticamente");
-        assertEquals("noc", EmpleadoService.masComun(Arrays.asList(null, " ", "noc")), "ignora vacíos");
-        assertNull(EmpleadoService.masComun(List.of()));
-    }
 
     @Test
     void elSupervisorCambiaRolesSoloEntreElPersonalOperativo() {

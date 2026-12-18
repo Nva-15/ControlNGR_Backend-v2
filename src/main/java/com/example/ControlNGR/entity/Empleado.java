@@ -35,8 +35,11 @@ public class Empleado {
     @JoinColumn(name = "departamento_id")
     private Departamento departamento;
 
-    @Column(name = "nivel", length = 20)
-    private String nivel;
+    /** Puesto que ocupa: de él salen el cargo, el departamento y el rol. */
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "puesto_id")
+    private Puesto puesto;
 
     @Column(name = "email", length = 100)
     private String email;
@@ -141,8 +144,14 @@ public class Empleado {
     public Departamento getDepartamento() { return departamento; }
     public void setDepartamento(Departamento departamento) { this.departamento = departamento; }
 
-    public String getNivel() { return nivel; }
-    public void setNivel(String nivel) { this.nivel = nivel; }
+    public Puesto getPuesto() { return puesto; }
+    public void setPuesto(Puesto puesto) { this.puesto = puesto; }
+
+    @JsonProperty("puestoId")
+    public Integer getPuestoId() { return puesto != null ? puesto.getId() : null; }
+
+    @JsonProperty("puestoNombre")
+    public String getPuestoNombre() { return puesto != null ? puesto.getNombre() : null; }
 
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }

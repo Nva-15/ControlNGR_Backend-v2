@@ -13,12 +13,14 @@ import org.springframework.web.bind.annotation.*;
 import com.example.ControlNGR.dto.Pagina;
 import com.example.ControlNGR.dto.EmpleadoRequestDTO;
 import com.example.ControlNGR.entity.Empleado;
+import com.example.ControlNGR.entity.Puesto;
 import com.example.ControlNGR.entity.Usuario;
 import com.example.ControlNGR.repository.DepartamentoRepository;
 import com.example.ControlNGR.repository.TipoUsuarioRepository;
 import com.example.ControlNGR.security.Roles;
 import com.example.ControlNGR.security.UsuarioActual;
 import com.example.ControlNGR.service.EmpleadoService;
+import com.example.ControlNGR.service.PuestoService;
 
 /**
  * Gestion de empleados. Permisos:
@@ -35,13 +37,16 @@ public class EmpleadoController {
     private final DepartamentoRepository departamentoRepository;
     private final TipoUsuarioRepository tipoUsuarioRepository;
     private final ObjectMapper objectMapper;
+    private final PuestoService puestoService;
 
     /** Datos que solo ven el propio colaborador, quienes lo administran y el admin (Ley 29733). */
     private static final Set<String> DATOS_RESERVADOS = Set.of("tipoDocumento", "dni", "username", "usuarioActivo");
 
     public EmpleadoController(EmpleadoService empleadoService, UsuarioActual usuarioActual,
                               DepartamentoRepository departamentoRepository,
-                              TipoUsuarioRepository tipoUsuarioRepository, ObjectMapper objectMapper) {
+                              TipoUsuarioRepository tipoUsuarioRepository, ObjectMapper objectMapper,
+                              PuestoService puestoService) {
+        this.puestoService = puestoService;
         this.objectMapper = objectMapper;
         this.empleadoService = empleadoService;
         this.usuarioActual = usuarioActual;
@@ -49,13 +54,13 @@ public class EmpleadoController {
         this.tipoUsuarioRepository = tipoUsuarioRepository;
     }
 
-    /** Cargo, nivel y rol más comunes de cada departamento, para proponerlos al registrar a alguien nuevo. */
-    @GetMapping("/perfiles-departamento")
-    public ResponseEntity<?> perfilesDepartamento() {
-        if (!Roles.puedeCrearEmpleados(usuarioActual.requerido().getRol())) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "No puede registrar empleados"));
-        }
-        return ResponseEntity.ok(empleadoService.perfilesPorDepartamento());
+    /**
+     * Puestos que quien consulta puede asignar al registrar o editar a alguien: activos, de departamentos
+     * activos y con un rol que puede asignar (el supervisor, solo puestos de personal operativo).
+     */
+    @GetMapping("/puestos")
+    public ResponseEntity<?> puestos() {
+        return ResponseEntity.ok(puestoService.asignables(usuarioActual.requerido().getRol()));
     }
 
     /** Departamentos activos (para formularios y filtros). */
@@ -165,12 +170,14 @@ public class EmpleadoController {
             datos.setUsername(null);
             datos.setPassword(null);
         }
-        String rolNuevo = datos.getRol() == null || datos.getRol().isBlank() ? Roles.TECNICO : datos.getRol().trim();
-        if (!Roles.puedeAsignarRol(editor.getRol(), rolNuevo)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("error", "No puede registrar empleados con el rol " + rolNuevo));
-        }
         try {
+            // El rol lo define el puesto
+            Puesto puesto = empleadoService.puestoAsignable(datos.getPuestoId(), null);
+            if (!Roles.puedeAsignarRol(editor.getRol(), puesto.getRol())) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(Map.of("error", "No puede registrar empleados en el puesto " + puesto.getNombre()
+                                + " (rol " + puesto.getRolNombre() + ")"));
+            }
             return ResponseEntity.status(HttpStatus.CREATED).body(empleadoService.crearEmpleado(datos));
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
@@ -189,17 +196,21 @@ public class EmpleadoController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(Map.of("error", "No tiene permisos para editar este empleado"));
         }
-        boolean propio = esMismoPerfil(editor, objetivoOpt.get());
-        String rolNuevo = datos.getRol() == null ? "" : datos.getRol().trim();
-        if (!propio && !rolNuevo.isEmpty() && !rolNuevo.equalsIgnoreCase(objetivoOpt.get().getRol())
-                && !Roles.puedeAsignarRol(editor.getRol(), rolNuevo)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("error", "No puede asignar el rol " + rolNuevo));
-        }
+        Empleado objetivo = objetivoOpt.get();
+        boolean propio = esMismoPerfil(editor, objetivo);
         try {
-            // En su propio registro solo se cambian datos personales (no rol, estado, ingreso ni cargo)
-            // El rol lo cambia quien administra a la persona y puede asignar el nuevo (validado arriba):
-            // admin, gerencia o el supervisor entre técnico, HD, NOC y BO
+            // Cambio de puesto: su rol pasa a ser el del puesto, y quien edita debe poder asignarlo
+            if (!propio && datos.getPuestoId() != null && !datos.getPuestoId().equals(objetivo.getPuestoId())) {
+                Puesto puesto = empleadoService.puestoAsignable(datos.getPuestoId(), objetivo);
+                if (!puesto.getRol().equalsIgnoreCase(objetivo.getRol()) && !Roles.puedeAsignarRol(editor.getRol(), puesto.getRol())) {
+                    return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                            .body(Map.of("error", "No puede asignar el puesto " + puesto.getNombre()
+                                    + " (rol " + puesto.getRolNombre() + ")"));
+                }
+            }
+            // En su propio registro solo se cambian datos personales (no puesto, estado ni ingreso)
+            // El puesto (y con él el rol) lo cambia quien administra a la persona y puede asignar el nuevo
+            // (validado arriba): admin, gerencia o el supervisor entre puestos de personal operativo
             return ResponseEntity.ok(empleadoService.actualizarEmpleado(id, datos,
                     !propio && puedeGestionarAcceso(editor), !propio, propio));
         } catch (RuntimeException e) {

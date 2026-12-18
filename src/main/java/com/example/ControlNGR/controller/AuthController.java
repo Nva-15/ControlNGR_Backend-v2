@@ -87,7 +87,6 @@ public class AuthController {
             empleadoData.put("dni", empleado.getDni());
             empleadoData.put("nombre", empleado.getNombre());
             empleadoData.put("cargo", empleado.getCargo());
-            empleadoData.put("nivel", empleado.getNivel());
             empleadoData.put("rol", usuario.getRol());
             empleadoData.put("username", usuario.getUsername());
             empleadoData.put("email", empleado.getEmail());

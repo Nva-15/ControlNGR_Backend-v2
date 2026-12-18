@@ -29,7 +29,8 @@ public interface EmpleadoRepository extends JpaRepository<Empleado, Integer> {
 
     List<Empleado> findByActivo(Boolean activo);
 
-    List<Empleado> findByNivel(String nivel);
+    @Query("SELECT e FROM Empleado e WHERE e.puesto.id = :puestoId")
+    List<Empleado> findByPuestoId(@Param("puestoId") Integer puestoId);
 
     @Query("SELECT e FROM Empleado e WHERE LOWER(e.usuario.tipoUsuario.codigo) = LOWER(:rol)")
     List<Empleado> findByRol(@Param("rol") String rol);

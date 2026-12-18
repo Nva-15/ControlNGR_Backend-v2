@@ -4,16 +4,15 @@ import java.time.LocalDate;
 
 /**
  * Datos para crear/editar un empleado. Mantiene los mismos nombres de campo que
- * el JSON que ya envia el frontend (incluye username, password y rol del usuario).
+ * el JSON que ya envia el frontend (incluye username y password del usuario). El cargo, el departamento
+ * y el rol salen del puesto (puestoId).
  */
 public class EmpleadoRequestDTO {
     private Integer id;
     private String tipoDocumento;
     private String dni;
     private String nombre;
-    private String cargo;
-    private String nivel;
-    private Integer departamentoId;
+    private Integer puestoId;
     private String email;
     private String descripcion;
     private String hobby;
@@ -24,7 +23,6 @@ public class EmpleadoRequestDTO {
     private String identificador;
     private String username;
     private String password;
-    private String rol;
     private Boolean usuarioActivo;
 
     public Integer getId() { return id; }
@@ -35,12 +33,8 @@ public class EmpleadoRequestDTO {
     public void setTipoDocumento(String tipoDocumento) { this.tipoDocumento = tipoDocumento; }
     public String getNombre() { return nombre; }
     public void setNombre(String nombre) { this.nombre = nombre; }
-    public String getCargo() { return cargo; }
-    public void setCargo(String cargo) { this.cargo = cargo; }
-    public String getNivel() { return nivel; }
-    public void setNivel(String nivel) { this.nivel = nivel; }
-    public Integer getDepartamentoId() { return departamentoId; }
-    public void setDepartamentoId(Integer departamentoId) { this.departamentoId = departamentoId; }
+    public Integer getPuestoId() { return puestoId; }
+    public void setPuestoId(Integer puestoId) { this.puestoId = puestoId; }
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
     public String getDescripcion() { return descripcion; }
@@ -61,8 +55,6 @@ public class EmpleadoRequestDTO {
     public void setUsername(String username) { this.username = username; }
     public String getPassword() { return password; }
     public void setPassword(String password) { this.password = password; }
-    public String getRol() { return rol; }
-    public void setRol(String rol) { this.rol = rol; }
     public Boolean getUsuarioActivo() { return usuarioActivo; }
     public void setUsuarioActivo(Boolean usuarioActivo) { this.usuarioActivo = usuarioActivo; }
 }

@@ -32,6 +32,7 @@ public class AdminService {
     private final UsuarioService usuarioService;
     private final UsuarioActual usuarioActual;
     private final HorarioSemanalService horarioSemanalService;
+    private final VacacionesService vacacionesService;
 
     public AdminService(SegmentoRedRepository segmentoRepository, DiaFeriadoRepository feriadoRepository,
                         DepartamentoRepository departamentoRepository, TipoUsuarioRepository tipoUsuarioRepository,
@@ -39,7 +40,7 @@ public class AdminService {
                         MotivoLicenciaRepository motivoLicenciaRepository, UsuarioRepository usuarioRepository,
                         EmpleadoRepository empleadoRepository, SaldoService saldoService,
                         UsuarioService usuarioService, UsuarioActual usuarioActual,
-                        HorarioSemanalService horarioSemanalService) {
+                        HorarioSemanalService horarioSemanalService, VacacionesService vacacionesService) {
         this.segmentoRepository = segmentoRepository;
         this.feriadoRepository = feriadoRepository;
         this.departamentoRepository = departamentoRepository;
@@ -53,6 +54,7 @@ public class AdminService {
         this.usuarioService = usuarioService;
         this.usuarioActual = usuarioActual;
         this.horarioSemanalService = horarioSemanalService;
+        this.vacacionesService = vacacionesService;
     }
 
     // ==================== ASISTENCIA Y HORARIOS POR ROL ====================
@@ -281,6 +283,8 @@ public class AdminService {
         if (estabaInactivo && Boolean.TRUE.equals(guardado.getActivo())) {
             // Al reactivarlo su personal vuelve de inmediato a la semana vigente y las futuras (sin esperar a las 00:20)
             guardado.setIncorporadosAlHorario(horarioSemanalService.incorporarDepartamento(guardado.getId()));
+            // ...y se abonan las vacaciones que cumplió mientras estuvo desactivado (sin esperar a las 00:15)
+            guardado.setVacacionesAbonadas(vacacionesService.procesarAniversariosDepartamento(guardado.getId(), LocalDate.now()));
         }
         return guardado;
     }

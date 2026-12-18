@@ -40,6 +40,13 @@ public class Departamento {
     public Boolean getActivo() { return activo; }
     public void setActivo(Boolean activo) { this.activo = activo; }
 
+    /** Solo en la respuesta al reactivarlo: periodos de vacaciones abonados en ese momento. */
+    @Transient
+    private Integer vacacionesAbonadas;
+
+    public Integer getVacacionesAbonadas() { return vacacionesAbonadas; }
+    public void setVacacionesAbonadas(Integer vacacionesAbonadas) { this.vacacionesAbonadas = vacacionesAbonadas; }
+
     public Integer getIncorporadosAlHorario() { return incorporadosAlHorario; }
     public void setIncorporadosAlHorario(Integer incorporadosAlHorario) { this.incorporadosAlHorario = incorporadosAlHorario; }
 }

@@ -76,13 +76,23 @@ public class VacacionesService {
     /** Genera los periodos cumplidos hasta la fecha indicada. Devuelve cuantos se abonaron. */
     @Transactional
     public int procesarAniversarios(LocalDate hoy) {
+        return abonar(empleadoRepository.findByActivo(true), hoy);
+    }
+
+    /** Al reactivar un departamento: abona en ese momento los periodos que cumplió su personal. */
+    @Transactional
+    public int procesarAniversariosDepartamento(Integer departamentoId, LocalDate hoy) {
+        return abonar(empleadoRepository.findByActivo(true).stream()
+                .filter(e -> departamentoId.equals(e.getDepartamentoId())).toList(), hoy);
+    }
+
+    private int abonar(List<Empleado> empleados, LocalDate hoy) {
         LocalDate abonoDesde = parametroService.fecha(ParametroService.VACACIONES_ABONO_DESDE, hoy);
         BigDecimal diasPorAnio = parametroService.decimal(ParametroService.DIAS_VACACIONES_POR_ANIO, BigDecimal.valueOf(30));
         int total = 0;
 
-        List<Empleado> empleados = empleadoRepository.findByActivo(true);
         for (Empleado empleado : empleados) {
-            // Departamento desactivado: se abona al reactivarlo (el proceso genera todo lo pendiente hasta hoy)
+            // Departamento desactivado: se abona al reactivarlo (se genera todo lo pendiente hasta hoy)
             if (!empleado.departamentoActivo()) continue;
             if (empleado.getIngreso() == null || empleado.getUsuario() == null
                     || !Boolean.TRUE.equals(empleado.getUsuario().getTipoUsuario().getPuedeSolicitar())) {

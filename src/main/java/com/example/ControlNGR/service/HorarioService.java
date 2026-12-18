@@ -439,6 +439,11 @@ public class HorarioService {
         if (descansos > TurnoSemanaDTO.MAX_DESCANSOS) {
             throw new IllegalArgumentException(TurnoSemanaDTO.mensajeDescansos(empleado.getNombre(), descansos));
         }
+        // El horario base completo (lunes a domingo) también lleva su día de descanso
+        if (TurnoSemanaDTO.faltaDescanso(horarioRepository.findByEmpleadoId(empleadoId).stream()
+                .map(Horario::getTipoDia).toList())) {
+            throw new IllegalArgumentException(TurnoSemanaDTO.mensajeFaltaDescanso(empleado.getNombre()));
+        }
         horarioSemanalService.completarDiasSinHorarioBase(empleadoId);
         return guardados;
     }

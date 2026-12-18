@@ -538,6 +538,11 @@ public class HorarioSemanalService {
         HorarioSemanal semana = null;
         Set<Integer> empleados = new HashSet<>();
         List<String> omitidos = new ArrayList<>();
+        // Quiénes tenían su descanso antes de editar (no pueden perderlo)
+        Set<Integer> teniaDescanso = new HashSet<>();
+        for (HorarioSemanalDetalle d : detalleRepository.findAllById(detalleIds)) {
+            teniaDescanso.addAll(conDescanso(d.getHorarioSemanal().getId(), List.of(d.getEmpleado().getId())));
+        }
 
         for (Integer detalleId : detalleIds) {
             HorarioSemanalDetalle detalle = detalleRepository.findById(detalleId)
@@ -566,8 +571,10 @@ public class HorarioSemanalService {
         }
 
         validarDescansos(semana, empleados);
+        List<String> sinDescanso = revisarFaltaDescanso(semana, empleados, teniaDescanso);
         HorarioSemanalResponseDTO dto = construirResponseDTO(semana);
         dto.getAvisos().addAll(omitidos);
+        dto.getAvisos().addAll(sinDescanso);
         dto.getAvisos().addAll(avisosCobertura(semana, empleados));
         return dto;
     }
@@ -606,6 +613,9 @@ public class HorarioSemanalService {
             throw new IllegalArgumentException("No hay días que se puedan modificar (los días por solicitud aprobada o reservada no se cambian)");
         }
         validarDescansos(porFecha.values());
+        if (faltaDescanso(porFecha.values())) {
+            throw new IllegalArgumentException(TurnoSemanaDTO.mensajeFaltaDescanso(porFecha.values().iterator().next().getEmpleado().getNombre()));
+        }
         HorarioSemanalResponseDTO dto = construirResponseDTO(semana);
         dto.getAvisos().addAll(omitidos);
         dto.getAvisos().addAll(avisosCobertura(semana, List.of(empleadoId)));
@@ -674,6 +684,53 @@ public class HorarioSemanalService {
         }
     }
 
+    /** A la persona le falta su día de descanso en la semana (ver {@link TurnoSemanaDTO#faltaDescanso}). */
+    static boolean faltaDescanso(Collection<HorarioSemanalDetalle> diasDeLaPersona) {
+        return TurnoSemanaDTO.faltaDescanso(diasDeLaPersona.stream().map(HorarioSemanalDetalle::getTipoDia).toList());
+    }
+
+    /** Quiénes de estas personas tienen hoy su descanso (o están exentos) en la semana, antes de editar días sueltos. */
+    private Set<Integer> conDescanso(Integer semanaId, Collection<Integer> empleadoIds) {
+        Set<Integer> con = new HashSet<>();
+        for (Integer empleadoId : new HashSet<>(empleadoIds)) {
+            if (!faltaDescanso(detalleRepository.findByHorarioSemanalIdAndEmpleadoId(semanaId, empleadoId))) con.add(empleadoId);
+        }
+        return con;
+    }
+
+    /**
+     * Tras editar días sueltos: nadie puede perder su día de descanso (se mueve en el editor de su semana, que
+     * cambia todos sus días a la vez). A quien aún no lo tiene (semana recién creada) solo se le avisa.
+     */
+    private List<String> revisarFaltaDescanso(HorarioSemanal semana, Collection<Integer> empleadoIds, Set<Integer> teniaDescanso) {
+        List<String> avisos = new ArrayList<>();
+        for (Integer empleadoId : new HashSet<>(empleadoIds)) {
+            List<HorarioSemanalDetalle> dias = detalleRepository.findByHorarioSemanalIdAndEmpleadoId(semana.getId(), empleadoId);
+            if (!faltaDescanso(dias)) continue;
+            String nombre = dias.get(0).getEmpleado().getNombre();
+            if (teniaDescanso.contains(empleadoId)) {
+                throw new IllegalArgumentException(nombre + " quedaría sin día de descanso esta semana. Para cambiarlo de día "
+                        + "use \"Editar semana\" del colaborador, donde se cambian todos sus días a la vez.");
+            }
+            avisos.add(nombre + " aún no tiene día de descanso esta semana: elíjalo antes de publicar.");
+        }
+        return avisos;
+    }
+
+    /** Para publicar, cada persona con la semana completa debe tener su día de descanso. */
+    private void validarDescansosParaPublicar(HorarioSemanal semana) {
+        Map<Integer, List<HorarioSemanalDetalle>> porPersona = new LinkedHashMap<>();
+        for (HorarioSemanalDetalle d : detalleRepository.findByHorarioSemanalId(semana.getId())) {
+            porPersona.computeIfAbsent(d.getEmpleado().getId(), k -> new ArrayList<>()).add(d);
+        }
+        List<String> faltan = porPersona.values().stream().filter(HorarioSemanalService::faltaDescanso)
+                .map(dias -> dias.get(0).getEmpleado().getNombre()).sorted().toList();
+        if (!faltan.isEmpty()) {
+            throw new IllegalStateException("No se puede publicar: falta el día de descanso de " + String.join(", ", faltan)
+                    + ". Elíjalo en \"Editar semana\" de cada colaborador.");
+        }
+    }
+
     private void aplicarDatosADetalle(HorarioSemanalDetalle detalle, DetalleHorarioDiaDTO datos) {
         if (datos.getHoraEntrada() != null) {
             detalle.setHoraEntrada(parseTime(datos.getHoraEntrada()));
@@ -726,6 +783,7 @@ public class HorarioSemanalService {
                     "Primero debe rechazar la solicitud.");
         }
 
+        Set<Integer> teniaDescanso = conDescanso(detalle.getHorarioSemanal().getId(), List.of(detalle.getEmpleado().getId()));
         if (request.getHoraEntrada() != null) {
             detalle.setHoraEntrada(parseTime(request.getHoraEntrada()));
         }
@@ -755,7 +813,9 @@ public class HorarioSemanalService {
         detalle.setOrigenTipoDia("manual");
         detalleRepository.save(detalle);
         validarDescansos(detalle.getHorarioSemanal(), List.of(detalle.getEmpleado().getId()));
+        List<String> sinDescanso = revisarFaltaDescanso(detalle.getHorarioSemanal(), List.of(detalle.getEmpleado().getId()), teniaDescanso);
         HorarioSemanalResponseDTO dto = construirResponseDTO(detalle.getHorarioSemanal());
+        dto.getAvisos().addAll(sinDescanso);
         dto.getAvisos().addAll(avisosCobertura(detalle.getHorarioSemanal(), List.of(detalle.getEmpleado().getId())));
         return dto;
     }
@@ -772,6 +832,9 @@ public class HorarioSemanalService {
         }
 
         String anterior = semana.getEstado();
+        if ("activo".equalsIgnoreCase(nuevoEstado) && !"activo".equals(anterior)) {
+            validarDescansosParaPublicar(semana);
+        }
         semana.setEstado(nuevoEstado.toLowerCase());
         horarioSemanalRepository.save(semana);
         if ("activo".equals(semana.getEstado()) && !"activo".equals(anterior)) {

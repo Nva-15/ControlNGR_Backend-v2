@@ -3,6 +3,7 @@ package com.example.ControlNGR.dto;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Turnos de varios días de una persona, cada día con el suyo. En una semana de horarios {@code clave} es la
@@ -24,6 +25,13 @@ public record TurnoSemanaDTO(List<Dia> dias, Boolean guardarComoBase, LocalDate 
     public static final String DESCANSO_FERIADO = "descanso_feriado";
     /** Días de descanso permitidos por semana. */
     public static final int MAX_DESCANSOS = 1;
+    /**
+     * Ausencias que eximen del descanso semanal: cubren días seguidos y el descanso habitual pudo caer dentro.
+     * El compensado, el permiso y el descanso feriado no lo reemplazan.
+     */
+    public static final Set<String> EXIMEN_DESCANSO = Set.of("vacaciones", "descanso_medico", "licencia");
+    /** Días de una semana completa: solo a quien la tiene entera se le exige el descanso. */
+    public static final int DIAS_SEMANA = 7;
 
     /** Un día: laboral (con turno, horas y funciones), descanso o descanso feriado. */
     public record Dia(String clave, String tipoDia, String turno, LocalTime horaEntrada, LocalTime horaSalida,
@@ -83,6 +91,21 @@ public record TurnoSemanaDTO(List<Dia> dias, Boolean guardarComoBase, LocalDate 
             throw new IllegalArgumentException("Un día aparece más de una vez");
         }
         dias.forEach(Dia::validar);
+    }
+
+    /**
+     * Si a quien tiene estos tipos de día en la semana le falta su día de descanso: semana completa, sin ningún
+     * descanso y sin vacaciones, descanso médico ni licencia.
+     */
+    public static boolean faltaDescanso(java.util.Collection<String> tiposDia) {
+        return tiposDia.size() >= DIAS_SEMANA
+                && tiposDia.stream().noneMatch(t -> DESCANSO.equals(t) || EXIMEN_DESCANSO.contains(t));
+    }
+
+    /** Mensaje cuando a una persona le falta su día de descanso. */
+    public static String mensajeFaltaDescanso(String nombre) {
+        return "Elija el día de descanso de " + (nombre != null ? nombre : "el colaborador")
+                + ": cada semana debe tener uno (solo se exceptúa si tiene vacaciones, descanso médico o licencia).";
     }
 
     /** Mensaje cuando una persona queda con más descansos de los permitidos. */

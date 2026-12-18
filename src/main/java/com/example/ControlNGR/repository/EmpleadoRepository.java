@@ -3,6 +3,7 @@ package com.example.ControlNGR.repository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -116,4 +117,13 @@ public interface EmpleadoRepository extends JpaRepository<Empleado, Integer> {
     @Query("SELECT d.id, COUNT(e), SUM(CASE WHEN EXISTS (SELECT 1 FROM RostroEmpleado r WHERE r.empleado = e) THEN 1 ELSE 0 END)" +
            DESDE + "WHERE " + HABILITADO + " AND t.marcaAsistencia = true GROUP BY d.id")
     List<Object[]> contarMarcanPorDepartamento();
+
+    /** Eventos creados por el empleado: impiden borrarlo porque el evento exige su autor. */
+    @Query(value = "SELECT COUNT(*) FROM eventos WHERE creado_por_id = :id", nativeQuery = true)
+    long contarEventosCreados(@Param("id") Integer id);
+
+    /** Borra el empleado en la base: sus registros se eliminan o se desvinculan por las claves foráneas. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "DELETE FROM empleados WHERE id = :id", nativeQuery = true)
+    int eliminarPorId(@Param("id") Integer id);
 }

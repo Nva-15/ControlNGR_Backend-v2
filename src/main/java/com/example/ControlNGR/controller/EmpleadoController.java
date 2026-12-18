@@ -1,5 +1,7 @@
 package com.example.ControlNGR.controller;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
@@ -31,6 +33,8 @@ import com.example.ControlNGR.service.PuestoService;
 @RestController
 @RequestMapping("/api/empleados")
 public class EmpleadoController {
+
+    private static final Logger logger = LoggerFactory.getLogger(EmpleadoController.class);
 
     private final EmpleadoService empleadoService;
     private final UsuarioActual usuarioActual;
@@ -256,7 +260,10 @@ public class EmpleadoController {
         try {
             empleadoService.deleteById(id);
             return ResponseEntity.ok(Map.of("message", "Empleado eliminado permanentemente"));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
+            logger.error("Error al eliminar el empleado {}", id, e);
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error",
                     "No se puede eliminar: el empleado tiene registros asociados. Desactívelo en su lugar."));
         }

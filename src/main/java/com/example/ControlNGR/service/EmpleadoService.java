@@ -509,9 +509,19 @@ public class EmpleadoService {
         return empleadoRepository.save(empleado);
     }
 
-    /** Elimina un empleado por ID. */
+    /**
+     * Elimina un empleado por ID. El borrado lo hace la base para que sus claves foráneas
+     * eliminen o desvinculen los registros del empleado (usuario, marcaciones, solicitudes...).
+     * Solo lo impiden los eventos que creó, porque cada evento exige su autor.
+     */
+    @Transactional
     public void deleteById(Integer id) {
-        empleadoRepository.deleteById(id);
+        long eventos = empleadoRepository.contarEventosCreados(id);
+        if (eventos > 0) {
+            throw new IllegalStateException("No se puede eliminar: el empleado creó " + eventos
+                    + (eventos == 1 ? " evento" : " eventos") + ". Desactívelo en su lugar.");
+        }
+        empleadoRepository.eliminarPorId(id);
     }
 
     /** Verifica si existe un empleado con el DNI. */

@@ -86,6 +86,8 @@ public class WebSecurityConfig {
                 
                 // Endpoints públicos de API (login). El resto de /api/auth valida el usuario en el controlador
                 .requestMatchers("/api/auth/**").permitAll()
+                // Estado del mantenimiento (restauración de un respaldo): lo consulta cualquiera
+                .requestMatchers(HttpMethod.GET, "/api/mantenimiento").permitAll()
 
                 // PANEL MAESTRO - solo admin
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")

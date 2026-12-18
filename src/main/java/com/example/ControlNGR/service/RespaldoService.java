@@ -46,6 +46,10 @@ public class RespaldoService {
     private static final DateTimeFormatter NOMBRE = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss");
     private static final Pattern URL_MYSQL = Pattern.compile("jdbc:mysql://([^:/?]+)(?::(\\d+))?/([^?]+)");
     private static final long LIMITE_MINUTOS = 60;
+    static final String SEGURIDAD = "SEGURIDAD";
+    static final String SUBIDO = "SUBIDO";
+    /** Historial propio de este servidor: se respalda solo su estructura. */
+    static final List<String> SIN_DATOS = List.of("respaldos", "restauraciones");
 
     private final RespaldoRepository repository;
     private final RespaldoProgramacionRepository programacionRepository;
@@ -217,8 +221,17 @@ public class RespaldoService {
     }
 
     private void ejecutar(Long id) {
+        try {
+            generar(id);
+        } finally {
+            enCurso.set(false);
+        }
+    }
+
+    /** Genera el ZIP del respaldo ya registrado (quien llama tiene el turno). */
+    private Respaldo generar(Long id) {
         Respaldo r = repository.findById(id).orElse(null);
-        if (r == null) { enCurso.set(false); return; }
+        if (r == null) return null;
         Path sql = carpeta.resolve(".tmp_" + r.getArchivo() + ".sql");
         Path zipTmp = carpeta.resolve(".tmp_" + r.getArchivo());
         try {
@@ -249,14 +262,94 @@ public class RespaldoService {
             } catch (Exception e) {
                 log.error("No se pudo registrar el resultado del respaldo", e);
             }
-            enCurso.set(false);
         }
+        return r;
+    }
+
+    // ---------- Para la restauración ----------
+
+    /** Toma el turno exclusivo (no hay otro respaldo ni restauración en curso). */
+    boolean tomarTurno() {
+        return enCurso.compareAndSet(false, true);
+    }
+
+    void soltarTurno() {
+        enCurso.set(false);
+    }
+
+    /** Ejecuta una tarea en el hilo de respaldos (uno a la vez). */
+    void enSegundoPlano(Runnable tarea) {
+        ejecutor.submit(tarea);
+    }
+
+    /** Respaldo automático justo antes de restaurar, en este mismo hilo (quien llama tiene el turno). */
+    Respaldo respaldoDeSeguridad(boolean incluirArchivos, String usuario) {
+        LocalDateTime inicio = ahora();
+        Respaldo r = new Respaldo();
+        r.setArchivo(nombreLibre(inicio, "seguridad"));
+        r.setTipo(SEGURIDAD);
+        r.setEstado("EN_CURSO");
+        r.setIncluyeArchivos(incluirArchivos);
+        r.setIniciadoEn(inicio);
+        r.setCreadoPor(usuario);
+        r = repository.save(r);
+        return generar(r.getId());
+    }
+
+    /** Registra en la lista un ZIP subido y ya validado (se mueve a la carpeta de respaldos). */
+    @Transactional
+    public Map<String, Object> registrarSubido(Path temporal, String nombreOriginal, RespaldoZip.Analisis a, String usuario)
+            throws IOException {
+        LocalDateTime ahora = ahora();
+        Respaldo r = new Respaldo();
+        r.setArchivo(nombreLibre(ahora, "subido"));
+        Path destino = ruta(r.getArchivo());
+        Files.move(temporal, destino, StandardCopyOption.REPLACE_EXISTING);
+        r.setTipo(SUBIDO);
+        r.setEstado("COMPLETADO");
+        r.setIncluyeArchivos(a.conArchivos());
+        r.setTamanoBytes(Files.size(destino));
+        r.setIniciadoEn(ahora);
+        r.setFinalizadoEn(ahora);
+        r.setCreadoPor(usuario);
+        String msg = "Archivo subido: " + nombreOriginal + (a.generado() != null ? " (generado el " + a.generado() + ")" : "");
+        r.setMensaje(msg.length() > 500 ? msg.substring(0, 500) : msg);
+        return respaldoMap(repository.save(r));
+    }
+
+    /** Respaldo completado cuyo archivo sigue en la carpeta. */
+    @Transactional(readOnly = true)
+    Respaldo completado(Long id) {
+        Respaldo r = repository.findById(id).orElseThrow(() -> new IllegalArgumentException("Respaldo no encontrado"));
+        archivo(id);
+        return r;
+    }
+
+    Path carpeta() { return carpeta; }
+    Path carpetaImagenes() { return carpetaImagenes; }
+    Path carpetaEvidencias() { return carpetaEvidencias; }
+    Path rutaDe(String archivo) { return ruta(archivo); }
+
+    /** host, puerto, base, usuario y clave de la conexión configurada. */
+    String[] conexion() throws IOException {
+        Matcher m = URL_MYSQL.matcher(urlBd);
+        if (!m.find()) throw new IOException("No se reconoce la conexión a la base de datos");
+        return new String[] { m.group(1), m.group(2) == null ? "3306" : m.group(2), m.group(3), usuarioBd,
+                claveBd == null ? "" : claveBd };
+    }
+
+    private String nombreLibre(LocalDateTime momento, String sufijo) {
+        String nombre = "controlngr_" + momento.format(NOMBRE) + "_" + sufijo + ".zip";
+        for (int i = 2; Files.exists(carpeta.resolve(nombre)); i++) {
+            nombre = "controlngr_" + momento.format(NOMBRE) + "_" + sufijo + "_" + i + ".zip";
+        }
+        return nombre;
     }
 
     /**
      * mysqldump de toda la base, en el mismo formato que scripts/respaldar (con --databases, así
-     * scripts/restaurar lo restaura). La tabla de respaldos va sin datos: su historial se refiere a
-     * archivos de este equipo y no tiene sentido al restaurar en otro.
+     * scripts/restaurar lo restaura). Las tablas de respaldos y restauraciones van sin datos: su
+     * historial se refiere a archivos de este equipo y no tiene sentido al restaurar en otro.
      */
     private void volcarBaseDatos(Path destino) throws IOException, InterruptedException {
         Matcher m = URL_MYSQL.matcher(urlBd);
@@ -266,11 +359,12 @@ public class RespaldoService {
                 "--single-transaction", "--quick", "--routines", "--triggers", "--no-tablespaces",
                 "--set-gtid-purged=OFF", "--default-character-set=utf8mb4");
         List<String> datos = new ArrayList<>(base);
-        datos.add("--ignore-table=" + bd + ".respaldos");
+        for (String t : SIN_DATOS) datos.add("--ignore-table=" + bd + "." + t);
         datos.add("--databases");
         datos.add(bd);
         List<String> estructura = new ArrayList<>(base);
-        estructura.addAll(List.of("--no-data", bd, "respaldos"));
+        estructura.addAll(List.of("--no-data", bd));
+        estructura.addAll(SIN_DATOS);
         Path errores = carpeta.resolve(".tmp_errores.txt");
         try {
             ejecutarProceso(datos, ProcessBuilder.Redirect.to(destino.toFile()), errores);
@@ -348,12 +442,18 @@ public class RespaldoService {
                   Windows:  powershell -ExecutionPolicy Bypass -File .\\scripts\\restaurar.ps1 -Respaldo RUTA\\%s
                   Linux:    sh scripts/restaurar.sh RUTA/%s
 
+                O desde el sistema: Administración → Respaldos → "Subir respaldo" y luego "Restaurar".
+
                 ATENCIÓN: restaurar reemplaza todos los datos actuales por los de este respaldo.
                 Las contraseñas de los usuarios van encriptadas: todos entran con la clave que ya tenían.
                 Guarde este archivo en un lugar seguro: contiene datos personales.
                 """.formatted(
                 r.getIniciadoEn().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")),
-                "MANUAL".equals(r.getTipo()) ? "manual, " + r.getCreadoPor() : "programado",
+                switch (r.getTipo()) {
+                    case "MANUAL" -> "manual, " + r.getCreadoPor();
+                    case SEGURIDAD -> "de seguridad antes de restaurar, " + r.getCreadoPor();
+                    default -> "programado";
+                },
                 incluirArchivos ? ", img/ (fotos) y evidencias/ (sustentos de solicitudes)" : "",
                 r.getArchivo(), r.getArchivo());
     }

@@ -57,7 +57,10 @@ public class SolicitudService {
     private final EmailService emailService;
     private final UsuarioActual usuarioActual;
     private final AprobacionAutomaticaService aprobacionAutomatica;
+    private final AvisoEmpleadoService avisoEmpleado;
     private final TransactionTemplate nuevaTransaccion;
+    private static final DateTimeFormatter DDMM = DateTimeFormatter.ofPattern("dd/MM");
+    private static final DateTimeFormatter DDMM_HORA = DateTimeFormatter.ofPattern("dd/MM HH:mm");
 
     public SolicitudService(SolicitudRepository solicitudRepository,
                             EmpleadoRepository empleadoRepository,
@@ -72,6 +75,7 @@ public class SolicitudService {
                             EmailService emailService,
                             UsuarioActual usuarioActual,
                             AprobacionAutomaticaService aprobacionAutomatica,
+                            AvisoEmpleadoService avisoEmpleado,
                             PlatformTransactionManager transactionManager) {
         this.solicitudRepository = solicitudRepository;
         this.empleadoRepository = empleadoRepository;
@@ -86,6 +90,7 @@ public class SolicitudService {
         this.emailService = emailService;
         this.usuarioActual = usuarioActual;
         this.aprobacionAutomatica = aprobacionAutomatica;
+        this.avisoEmpleado = avisoEmpleado;
         this.nuevaTransaccion = new TransactionTemplate(transactionManager);
         this.nuevaTransaccion.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -214,6 +219,7 @@ public class SolicitudService {
         if (nuevo.equals(anterior)) {
             throw new IllegalStateException("La solicitud ya se encuentra en estado " + nuevo);
         }
+        boolean eraReservada = solicitud.estaReservada();
 
         String comentarioHistorial = comentarios;
         if (Solicitud.APROBADO.equals(nuevo) && Solicitud.PENDIENTE.equals(anterior) && solicitud.getMotivoEspera() != null) {
@@ -222,8 +228,9 @@ public class SolicitudService {
         }
         Solicitud guardada = aplicarCambioEstado(solicitud, nuevo, aprobador, aprobador.getUsuario(), comentarios, comentarioHistorial);
 
-        // Si se rechaza una compensación ya aprobada, su cupo puede pasar a la primera en espera
-        if (Solicitud.APROBADO.equals(anterior) && AprobacionAutomaticaService.esCompensacion(guardada)) {
+        // Si se rechaza una compensación ya aprobada o reservada, su cupo puede pasar a la primera en espera
+        if ((Solicitud.APROBADO.equals(anterior) || eraReservada) && Solicitud.RECHAZADO.equals(nuevo)
+                && AprobacionAutomaticaService.esCompensacion(guardada)) {
             promoverEspera(guardada.getEmpleado());
         }
 
@@ -253,6 +260,13 @@ public class SolicitudService {
             }
         }
 
+        // Una reserva deja de serlo al decidirse; si se rechaza, sus días vuelven al horario base
+        if (solicitud.estaReservada()) {
+            solicitud.setReservada(false);
+            if (!Solicitud.APROBADO.equals(nuevo)) {
+                horarioSemanalService.liberarReserva(solicitud.getId());
+            }
+        }
         solicitud.setEstado(nuevo);
         solicitud.setAprobadoPor(aprobador);
         solicitud.setFechaAprobacion(LocalDateTime.now());
@@ -297,13 +311,8 @@ public class SolicitudService {
         if (cfg.isEmpty()) return false;
         AprobacionAutomaticaService.Resultado r = aprobacionAutomatica.evaluar(solicitud, cfg.get());
         switch (r.accion()) {
-            case APROBAR -> aprobarAutomaticamente(solicitud, r.motivo());
-            case RECHAZAR -> {
-                solicitud.setMotivoEspera(null);
-                Solicitud guardada = aplicarCambioEstado(solicitud, Solicitud.RECHAZADO, null, null, r.motivo(),
-                        "Rechazada automáticamente: " + r.motivo());
-                notificarGestionSolicitud(guardada, null, r.motivo());
-            }
+            case APROBAR -> aprobarOReservar(solicitud, r.motivo());
+            case RECHAZAR -> rechazarAutomaticamente(solicitud, r.motivo());
             case ESPERA -> {
                 boolean nueva = solicitud.getMotivoEspera() == null;
                 solicitud.setMotivoEspera(recortar(r.motivo(), 300));
@@ -311,11 +320,66 @@ public class SolicitudService {
                 if (nueva) {
                     historialRepository.save(new SolicitudHistorial(guardada, Solicitud.PENDIENTE, Solicitud.PENDIENTE,
                             null, "En sala de espera: " + r.motivo()));
-                    notificarEspera(guardada);
+                    notificarEspera(guardada, cfg.get());
                 }
             }
         }
         return true;
+    }
+
+    private void rechazarAutomaticamente(Solicitud solicitud, String motivo) {
+        solicitud.setMotivoEspera(null);
+        Solicitud guardada = aplicarCambioEstado(solicitud, Solicitud.RECHAZADO, null, null, motivo,
+                "Rechazada automáticamente: " + motivo);
+        notificarGestionSolicitud(guardada, null, motivo);
+    }
+
+    /**
+     * La compensación cumple las reglas: si todos sus días están en horarios publicados se aprueba;
+     * si alguno está en un horario en borrador, queda reservada (ocupa cupo y bloquea el día) y se
+     * aprueba al publicarse el horario o al vencer el plazo de respuesta.
+     */
+    private void aprobarOReservar(Solicitud solicitud, String motivo) {
+        if (horarioSemanalService.todosLosDiasPublicados(solicitud)) {
+            aprobarAutomaticamente(solicitud, motivo);
+        } else {
+            reservar(solicitud, motivo);
+        }
+    }
+
+    private void reservar(Solicitud solicitud, String motivo) {
+        solicitud.setReservada(true);
+        solicitud.setMotivoEspera(null);
+        Solicitud guardada = solicitudRepository.save(solicitud);
+        String detalle = motivo == null ? "" : motivo.replace("Aprobada automáticamente", "Cumple las reglas del equipo");
+        historialRepository.save(new SolicitudHistorial(guardada, Solicitud.PENDIENTE, Solicitud.PENDIENTE, null,
+                "Reservada en el horario en borrador: se aprobará al publicarse. " + detalle));
+        horarioSemanalService.marcarReserva(guardada);
+
+        String plazo = aprobacionAutomatica.configuracionActiva(guardada.getEmpleado().getDepartamentoId())
+                .map(c -> " (a más tardar el " + AprobacionAutomaticaService.plazoRespuesta(c, guardada.getFechaSolicitud(),
+                        guardada.getFechaInicio()).format(DDMM_HORA) + ")")
+                .orElse("");
+        avisarColaborador(guardada, "Compensación reservada",
+                "Tu compensación del " + rangoCorto(guardada) + " está reservada en el horario. Se aprobará automáticamente al "
+                        + "publicarse el horario" + plazo + ". La verás en tu horario cuando se publique la semana.");
+        notificarAprobadores(guardada, "Compensación reservada",
+                guardada.getEmpleado().getNombre() + " tiene una compensación reservada para el " + rango(guardada)
+                        + ". El día figura como reservado en el horario en borrador y se aprobará al publicarlo.");
+    }
+
+    /** La reserva se pierde (se eliminó el horario en borrador): vuelve a la sala de espera con su orden de llegada. */
+    private void devolverAEspera(Solicitud solicitud) {
+        solicitud.setReservada(false);
+        horarioSemanalService.liberarReserva(solicitud.getId());
+        solicitud.setMotivoEspera(recortar(AprobacionAutomaticaService.MOTIVO_SIN_HORARIO + " para el "
+                + solicitud.getFechaInicio().format(DDMM), 300));
+        Solicitud guardada = solicitudRepository.save(solicitud);
+        historialRepository.save(new SolicitudHistorial(guardada, Solicitud.PENDIENTE, Solicitud.PENDIENTE, null,
+                "Vuelve a la sala de espera: se eliminó el horario en borrador donde estaba reservada"));
+        avisarColaborador(guardada, "Compensación en espera",
+                "Se eliminó el horario en borrador donde estaba reservada tu compensación del " + rangoCorto(guardada)
+                        + ". Vuelve a la sala de espera con su mismo orden de llegada y se revisará al crearse el horario.");
     }
 
     private void aprobarAutomaticamente(Solicitud solicitud, String motivo) {
@@ -341,7 +405,7 @@ public class SolicitudService {
                     .compareTo(s.getDiasSolicitados()) < 0) continue;
             AprobacionAutomaticaService.Resultado r = aprobacionAutomatica.evaluar(s, cfg.get());
             if (r.accion() == AprobacionAutomaticaService.Accion.APROBAR) {
-                aprobarAutomaticamente(s, "Aprobada automáticamente al liberarse un cupo del equipo");
+                aprobarOReservar(s, "Aprobada automáticamente al liberarse un cupo del equipo");
             }
         }
     }
@@ -352,24 +416,163 @@ public class SolicitudService {
         return aprobacionAutomatica.cupos(usuarioActual.empleadoRequerido(), fecha);
     }
 
-    /** Todos los días a las 00:20: las solicitudes en espera cuya fecha ya pasó sin decisión se rechazan. */
-    @org.springframework.scheduling.annotation.Scheduled(cron = "0 20 0 * * *", zone = "America/Lima")
-    public void vencerSalaDeEspera() {
-        LocalDate ayer = LocalDate.now(AprobacionAutomaticaService.LIMA).minusDays(1);
-        String motivo = "No atendida antes de la fecha de inicio";
-        // Una transacción por solicitud: si una falla, las demás vencen igual
-        for (Integer id : solicitudRepository.findEsperaHasta(ayer).stream().map(Solicitud::getId).toList()) {
-            try {
-                nuevaTransaccion.executeWithoutResult(status -> solicitudRepository.findById(id)
-                        .filter(s -> Solicitud.PENDIENTE.equals(s.getEstado()))
-                        .ifPresent(s -> {
-                            Solicitud guardada = aplicarCambioEstado(s, Solicitud.RECHAZADO, null, null, motivo, "Rechazada automáticamente: " + motivo);
-                            logger.info("Sala de espera: solicitud {} vencida sin decisión", id);
-                            notificarGestionSolicitud(guardada, null, motivo);
-                        }));
-            } catch (Exception e) {
-                logger.error("Error al vencer la solicitud {} de la sala de espera: {}", id, e.getMessage());
+    // ==================== HORARIO CREADO, PUBLICADO O ELIMINADO ====================
+
+    /**
+     * Al confirmarse un cambio en una semana de horario:
+     * <ul>
+     *   <li>Creada (borrador): las compensaciones en espera de esas fechas se evalúan por orden de llegada;
+     *       las que cumplen quedan reservadas.</li>
+     *   <li>Publicada: las reservas se aprueban y las que siguen en espera se vuelven a evaluar.</li>
+     *   <li>Eliminada: las reservas vuelven a la sala de espera con su orden de llegada.</li>
+     * </ul>
+     * Cada solicitud o equipo va en su propia transacción: si una falla, las demás siguen.
+     */
+    @org.springframework.transaction.event.TransactionalEventListener(fallbackExecution = true)
+    public void alCambiarHorarioSemanal(HorarioSemanalEvento evento) {
+        try {
+            switch (evento.tipo()) {
+                case CREADA -> reevaluarEspera(evento.inicio(), evento.fin());
+                case PUBLICADA -> {
+                    List<Integer> reservas = nuevaTransaccion.execute(st -> horarioSemanalService.reservasDeSemana(evento.semanaId()));
+                    for (Integer id : reservas == null ? List.<Integer>of() : reservas) {
+                        enTransaccion("confirmar la reserva " + id, () -> solicitudRepository.findById(id)
+                                .filter(Solicitud::estaReservada)
+                                .filter(horarioSemanalService::todosLosDiasPublicados)
+                                .ifPresent(sol -> aprobarAutomaticamente(sol, "Aprobada automáticamente al publicarse el horario")));
+                    }
+                    reevaluarEspera(evento.inicio(), evento.fin());
+                }
+                case ELIMINADA -> {
+                    for (Integer id : evento.reservadas()) {
+                        enTransaccion("devolver a espera la reserva " + id, () -> solicitudRepository.findById(id)
+                                .filter(Solicitud::estaReservada).ifPresent(this::devolverAEspera));
+                    }
+                }
             }
+        } catch (Exception e) {
+            logger.error("Error al procesar el horario {} ({}): {}", evento.semanaId(), evento.tipo(), e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Evalúa por orden de llegada las compensaciones en espera que se cruzan con las fechas, equipo por
+     * equipo (no depende de "promover espera"): las que cumplen se aprueban o reservan, las que el equipo
+     * rechaza con el cupo lleno se rechazan y las demás actualizan su motivo de espera.
+     */
+    private void reevaluarEspera(LocalDate inicio, LocalDate fin) {
+        LocalDate hoy = LocalDate.now(AprobacionAutomaticaService.LIMA);
+        List<Integer> deptos = nuevaTransaccion.execute(st -> solicitudRepository.findEnEspera().stream()
+                .filter(sol -> reevaluable(sol, inicio, fin, hoy))
+                .map(sol -> sol.getEmpleado().getDepartamentoId()).filter(Objects::nonNull).distinct().toList());
+        for (Integer depto : deptos == null ? List.<Integer>of() : deptos) {
+            enTransaccion("revisar la sala de espera del equipo " + depto, () -> {
+                List<Solicitud> enEspera = solicitudRepository.findEnEsperaDeEquipo(depto).stream()
+                        .filter(sol -> reevaluable(sol, inicio, fin, hoy)).toList();
+                if (enEspera.isEmpty()) return;
+                Optional<AprobacionAutomatica> cfg = aprobacionAutomatica.bloquearConfiguracionActiva(enEspera.get(0).getEmpleado());
+                if (cfg.isEmpty()) return;
+                for (Solicitud sol : enEspera) {
+                    if (!Solicitud.PENDIENTE.equals(sol.getEstado()) || sol.getMotivoEspera() == null) continue;
+                    TipoSaldo tipoSaldo = sol.getTipoSolicitud().getTipoSaldo();
+                    if (tipoSaldo != null && saldoService.disponible(sol.getEmpleado().getId(), tipoSaldo, sol.getId())
+                            .compareTo(sol.getDiasSolicitados()) < 0) continue;
+                    AprobacionAutomaticaService.Resultado r = aprobacionAutomatica.evaluar(sol, cfg.get());
+                    switch (r.accion()) {
+                        case APROBAR -> aprobarOReservar(sol, r.motivo());
+                        case RECHAZAR -> rechazarAutomaticamente(sol, r.motivo());
+                        case ESPERA -> actualizarMotivoEspera(sol, r.motivo());
+                    }
+                }
+            });
+        }
+    }
+
+    private static boolean reevaluable(Solicitud s, LocalDate inicio, LocalDate fin, LocalDate hoy) {
+        return AprobacionAutomaticaService.esCompensacion(s) && !Boolean.TRUE.equals(s.getUrgente())
+                && !s.getFechaInicio().isBefore(hoy)
+                && !s.getFechaInicio().isAfter(fin) && !s.getFechaFin().isBefore(inicio);
+    }
+
+    /** Sigue en espera: si la razón cambió, se actualiza (sin volver a avisar a nadie). */
+    private void actualizarMotivoEspera(Solicitud solicitud, String motivo) {
+        String nuevo = recortar(motivo, 300);
+        if (Objects.equals(nuevo, solicitud.getMotivoEspera())) return;
+        solicitud.setMotivoEspera(nuevo);
+        Solicitud guardada = solicitudRepository.save(solicitud);
+        historialRepository.save(new SolicitudHistorial(guardada, Solicitud.PENDIENTE, Solicitud.PENDIENTE, null,
+                "Sigue en sala de espera: " + motivo));
+    }
+
+    private void enTransaccion(String descripcion, Runnable accion) {
+        try {
+            nuevaTransaccion.executeWithoutResult(st -> accion.run());
+        } catch (Exception e) {
+            logger.error("No se pudo {}: {}", descripcion, e.getMessage(), e);
+        }
+    }
+
+    // ==================== PLAZO DE RESPUESTA ====================
+
+    /**
+     * Cada hora (minuto 20, hora de Lima):
+     * <ul>
+     *   <li>Equipos con aprobación automática: al vencer el plazo de respuesta las reservadas se aprueban
+     *       y las que siguen en espera se rechazan; antes, a la hora configurada, se recuerda al supervisor.</li>
+     *   <li>Sin aprobación automática (como antes): lo que quedó en espera y cuya fecha ya pasó se rechaza.</li>
+     * </ul>
+     */
+    @org.springframework.scheduling.annotation.Scheduled(cron = "0 20 * * * *", zone = "America/Lima")
+    public void seguimientoPlazos() {
+        LocalDateTime ahora = LocalDateTime.now(AprobacionAutomaticaService.LIMA);
+        List<Integer> ids = nuevaTransaccion.execute(st -> solicitudRepository.findPendientesConSeguimiento().stream()
+                .map(Solicitud::getId).toList());
+        for (Integer id : ids == null ? List.<Integer>of() : ids) {
+            enTransaccion("revisar el plazo de la solicitud " + id, () -> solicitudRepository.findById(id)
+                    .filter(sol -> Solicitud.PENDIENTE.equals(sol.getEstado()))
+                    .ifPresent(sol -> revisarPlazo(sol, ahora)));
+        }
+    }
+
+    void revisarPlazo(Solicitud s, LocalDateTime ahora) {
+        Optional<AprobacionAutomatica> cfg = AprobacionAutomaticaService.esCompensacion(s)
+                ? aprobacionAutomatica.bloquearConfiguracionActiva(s.getEmpleado()) : Optional.empty();
+        LocalDate hoy = ahora.toLocalDate();
+        if (cfg.isEmpty()) {
+            if (s.estaReservada() && !s.getFechaInicio().isAfter(hoy)) {
+                aprobarAutomaticamente(s, "Aprobada automáticamente al llegar la fecha de la reserva");
+            } else if ((s.getMotivoEspera() != null || Boolean.TRUE.equals(s.getUrgente())) && s.getFechaInicio().isBefore(hoy)) {
+                String motivo = "No atendida antes de la fecha de inicio";
+                logger.info("Sala de espera: solicitud {} vencida sin decisión", s.getId());
+                rechazarAutomaticamente(s, motivo);
+            }
+            return;
+        }
+        LocalDateTime plazo = AprobacionAutomaticaService.plazoRespuesta(cfg.get(), s.getFechaSolicitud(), s.getFechaInicio());
+        if (!ahora.isBefore(plazo)) {
+            if (s.estaReservada()) {
+                logger.info("Plazo de respuesta: reserva {} aprobada", s.getId());
+                aprobarAutomaticamente(s, "Aprobada automáticamente al vencer el plazo de respuesta");
+            } else if (s.getMotivoEspera() != null || Boolean.TRUE.equals(s.getUrgente())) {
+                logger.info("Plazo de respuesta: solicitud {} rechazada sin decisión", s.getId());
+                rechazarAutomaticamente(s, "Sin decisión dentro del plazo de respuesta");
+            }
+            return;
+        }
+        if (Boolean.TRUE.equals(s.getRecordatorioEnviado())) return;
+        Optional<LocalDateTime> momento = AprobacionAutomaticaService.momentoRecordatorio(cfg.get(), s.getFechaInicio());
+        if (momento.isEmpty() || ahora.isBefore(momento.get())) return;
+        s.setRecordatorioEnviado(true);
+        solicitudRepository.save(s);
+        if (s.estaReservada()) {
+            notificarAprobadores(s, "Horario sin publicar",
+                    s.getEmpleado().getNombre() + " tiene una compensación reservada para el " + rango(s)
+                            + " y la semana sigue sin publicarse. Se aprobará sola el " + plazo.format(DDMM_HORA) + ".");
+        } else {
+            notificarAprobadores(s, "Solicitud por decidir",
+                    s.getEmpleado().getNombre() + " tiene una solicitud de " + s.getTipoSolicitud().getNombre().toLowerCase()
+                            + " en espera para el " + rango(s) + " (" + s.getMotivoEspera() + "). Debe decidirse antes del "
+                            + plazo.format(DDMM_HORA) + "; si no, se rechazará sola.");
         }
     }
 
@@ -381,6 +584,9 @@ public class SolicitudService {
             nuevaTransaccion.executeWithoutResult(status -> {
                 for (Solicitud s : solicitudRepository.findEsperaHasta(manana)) {
                     if (!s.getFechaInicio().equals(manana)) continue;
+                    // Los equipos con aprobación automática usan su propio recordatorio (seguimientoPlazos)
+                    if (AprobacionAutomaticaService.esCompensacion(s)
+                            && aprobacionAutomatica.configuracionActiva(s.getEmpleado().getDepartamentoId()).isPresent()) continue;
                     logger.info("Sala de espera: recordatorio a los aprobadores de la solicitud {}", s.getId());
                     notificarAprobadores(s, "Solicitud en espera para mañana",
                             s.getEmpleado().getNombre() + " tiene una solicitud de " + s.getTipoSolicitud().getNombre().toLowerCase()
@@ -395,9 +601,11 @@ public class SolicitudService {
     /** Turno en la fila por cupo de su equipo y semana (por orden de llegada); las demás esperas no tienen número. */
     private List<SolicitudResponseDTO> conPosiciones(List<Solicitud> solicitudes) {
         Map<Integer, Integer> posiciones = posicionesEspera();
+        Map<Integer, Optional<AprobacionAutomatica>> configs = new HashMap<>();
         return solicitudes.stream().map(s -> {
             SolicitudResponseDTO dto = new SolicitudResponseDTO(s);
             dto.setPosicionEspera(posiciones.get(s.getId()));
+            conPlazo(dto, s, configs);
             return dto;
         }).collect(Collectors.toList());
     }
@@ -406,7 +614,17 @@ public class SolicitudService {
         if (AprobacionAutomaticaService.esperaCupo(s) && Solicitud.PENDIENTE.equals(s.getEstado())) {
             dto.setPosicionEspera(posicionesEspera().get(s.getId()));
         }
+        conPlazo(dto, s, new HashMap<>());
         return dto;
+    }
+
+    /** Hasta cuándo se decide: compensaciones pendientes de equipos con aprobación automática. */
+    private void conPlazo(SolicitudResponseDTO dto, Solicitud s, Map<Integer, Optional<AprobacionAutomatica>> configs) {
+        if (!Solicitud.PENDIENTE.equals(s.getEstado()) || !AprobacionAutomaticaService.esCompensacion(s)) return;
+        Integer depto = s.getEmpleado().getDepartamentoId();
+        if (depto == null) return;
+        configs.computeIfAbsent(depto, aprobacionAutomatica::configuracionActiva).ifPresent(c ->
+                dto.setPlazoRespuesta(AprobacionAutomaticaService.plazoRespuesta(c, s.getFechaSolicitud(), s.getFechaInicio())));
     }
 
     private Map<Integer, Integer> posicionesEspera() {
@@ -450,6 +668,14 @@ public class SolicitudService {
         validarSinSolapamiento(editor.getId(), inicio, fin, solicitud.getId());
         validarSaldoDisponible(editor, solicitud.getTipoSolicitud(), dias, solicitud.getId());
 
+        // Reservada con fechas nuevas: pierde la reserva (sus días vuelven al horario) y se evalúa de nuevo
+        boolean cambianFechas = !inicio.equals(solicitud.getFechaInicio()) || !fin.equals(solicitud.getFechaFin());
+        boolean liberada = solicitud.estaReservada() && cambianFechas;
+        if (liberada) {
+            solicitud.setReservada(false);
+            horarioSemanalService.liberarReserva(solicitud.getId());
+        }
+
         solicitud.setFechaInicio(inicio);
         solicitud.setFechaFin(fin);
         solicitud.setDiasSolicitados(dias);
@@ -459,9 +685,13 @@ public class SolicitudService {
         Solicitud guardada = solicitudRepository.save(solicitud);
         historialRepository.save(new SolicitudHistorial(guardada, Solicitud.PENDIENTE, Solicitud.PENDIENTE,
                 editor.getUsuario(), "Solicitud editada"));
-        // Si estaba en la sala de espera, se vuelven a revisar las reglas con las fechas nuevas
-        if (guardada.getMotivoEspera() != null) {
+        // Si estaba en la sala de espera o reservada, se vuelven a revisar las reglas con las fechas nuevas
+        if (guardada.getMotivoEspera() != null || liberada) {
             aplicarReglasAutomaticas(guardada);
+        }
+        // El cupo que dejó libre la reserva puede pasar a la primera en espera
+        if (liberada) {
+            promoverEspera(guardada.getEmpleado());
         }
         return conPosicion(new SolicitudResponseDTO(guardada), guardada);
     }
@@ -478,9 +708,18 @@ public class SolicitudService {
         if (!Solicitud.PENDIENTE.equals(solicitud.getEstado())) {
             throw new IllegalStateException("Solo se pueden eliminar solicitudes pendientes");
         }
+        // Si estaba reservada, sus días vuelven al horario y el cupo puede pasar a la primera en espera
+        boolean eraReservada = solicitud.estaReservada();
+        if (eraReservada) {
+            horarioSemanalService.liberarReserva(solicitud.getId());
+        }
         List<String> archivos = solicitud.getEvidencias().stream().map(SolicitudEvidencia::getNombreArchivo).toList();
         solicitudRepository.delete(solicitud);
         despuesDeConfirmar(() -> archivos.forEach(evidenciaService::eliminarArchivo));
+        if (eraReservada) {
+            solicitudRepository.flush();
+            promoverEspera(empleado);
+        }
         logger.info("Solicitud {} eliminada por empleado {}", id, empleado.getId());
     }
 
@@ -689,6 +928,25 @@ public class SolicitudService {
         return s.getFechaInicio().format(DATE_FORMATTER) + " - " + s.getFechaFin().format(DATE_FORMATTER);
     }
 
+    /** "16/01" o "16/01 al 17/01". */
+    private static String rangoCorto(Solicitud s) {
+        return s.getFechaInicio().equals(s.getFechaFin()) ? s.getFechaInicio().format(DDMM)
+                : s.getFechaInicio().format(DDMM) + " al " + s.getFechaFin().format(DDMM);
+    }
+
+    /** Aviso al colaborador: dentro del sistema (campana) y por correo. */
+    private void avisarColaborador(Solicitud solicitud, String titulo, String mensaje) {
+        Empleado empleado = solicitud.getEmpleado();
+        avisoEmpleado.avisar(empleado, solicitud.getId(), titulo, mensaje);
+        try {
+            if (empleado.getEmail() != null && !empleado.getEmail().isEmpty()) {
+                emailService.enviarAvisoColaborador(empleado.getEmail(), empleado.getNombre(), titulo, mensaje);
+            }
+        } catch (Exception e) {
+            logger.error("Error enviando aviso al colaborador: {}", e.getMessage());
+        }
+    }
+
     private void despuesDeConfirmar(Runnable accion) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -735,6 +993,28 @@ public class SolicitudService {
         }
     }
 
+    /**
+     * Sala de espera de un equipo con aprobación automática: si la solicitud llegó con poca anticipación
+     * (o ya pasó el momento del recordatorio) el aviso dice hasta cuándo decidir y cuenta como recordatorio.
+     */
+    private void notificarEspera(Solicitud solicitud, AprobacionAutomatica cfg) {
+        LocalDateTime ahora = LocalDateTime.now(AprobacionAutomaticaService.LIMA);
+        LocalDateTime plazo = AprobacionAutomaticaService.plazoRespuesta(cfg, solicitud.getFechaSolicitud(), solicitud.getFechaInicio());
+        boolean pocaAnticipacion = AprobacionAutomaticaService.conPocaAnticipacion(cfg, solicitud.getFechaSolicitud(), solicitud.getFechaInicio());
+        boolean yaEsHora = AprobacionAutomaticaService.momentoRecordatorio(cfg, solicitud.getFechaInicio())
+                .map(m -> !ahora.isBefore(m)).orElse(false);
+        if (!pocaAnticipacion && !yaEsHora) {
+            notificarEspera(solicitud);
+            return;
+        }
+        solicitud.setRecordatorioEnviado(true);
+        solicitudRepository.save(solicitud);
+        String urgencia = Boolean.TRUE.equals(solicitud.getUrgente()) ? " (urgencia: " + solicitud.getMotivoUrgencia() + ")" : "";
+        notificarAprobadores(solicitud, pocaAnticipacion ? "Solicitud con poca anticipación: decidir hoy" : "Solicitud por decidir",
+                solicitud.getEmpleado().getNombre() + " pide una compensación para el " + rango(solicitud) + urgencia
+                        + ". Debe decidirse antes del " + plazo.format(DDMM_HORA) + "; si no, se rechazará sola.");
+    }
+
     /** Sala de espera: aviso a los aprobadores (las urgencias, destacadas). */
     private void notificarEspera(Solicitud solicitud) {
         if (Boolean.TRUE.equals(solicitud.getUrgente())) {
@@ -761,6 +1041,13 @@ public class SolicitudService {
     }
 
     private void notificarGestionSolicitud(Solicitud solicitud, Empleado aprobador, String comentarios) {
+        boolean aprobada = Solicitud.APROBADO.equals(solicitud.getEstado());
+        String tipo = solicitud.getTipoSolicitud().getNombre().toLowerCase();
+        avisoEmpleado.avisar(solicitud.getEmpleado(), solicitud.getId(),
+                aprobada ? "Solicitud aprobada" : "Solicitud rechazada",
+                "Tu solicitud de " + tipo + " del " + rangoCorto(solicitud) + " fue " + (aprobada ? "aprobada" : "rechazada")
+                        + (aprobador != null ? " por " + aprobador.getNombre() : " automáticamente")
+                        + (comentarios != null && !comentarios.isBlank() ? ". " + comentarios.trim() : "."));
         try {
             Empleado empleado = solicitud.getEmpleado();
             if (empleado.getEmail() != null && !empleado.getEmail().isEmpty()) {

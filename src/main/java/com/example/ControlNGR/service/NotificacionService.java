@@ -38,6 +38,9 @@ public class NotificacionService {
     @Autowired
     private ParametroService parametroService;
 
+    @Autowired
+    private AvisoEmpleadoService avisoEmpleadoService;
+
     @Transactional(readOnly = true)
     public NotificacionResumenDTO obtenerResumen(Empleado empleado) {
         NotificacionResumenDTO resumen = new NotificacionResumenDTO();
@@ -74,6 +77,9 @@ public class NotificacionService {
         var tipo = empleado.getUsuario() != null ? empleado.getUsuario().getTipoUsuario() : null;
         resumen.setMiRecordHabilitado(parametroService.booleano(ParametroService.MI_RECORD_HABILITADO, false)
                 && tipo != null && Boolean.TRUE.equals(tipo.getMarcaAsistencia()));
+
+        // Avisos del sistema sin leer (compensación reservada, aprobada, rechazada...)
+        resumen.setAvisosNuevos(avisoEmpleadoService.noLeidos(empleado.getId()));
 
         resumen.calcularTotal();
         return resumen;

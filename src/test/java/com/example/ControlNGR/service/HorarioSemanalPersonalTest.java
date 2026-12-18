@@ -36,6 +36,7 @@ class HorarioSemanalPersonalTest {
     private HorarioRepository horarioRepo;
     private EmpleadoRepository empleadoRepo;
     private SolicitudRepository solicitudRepo;
+    private org.springframework.context.ApplicationEventPublisher eventos;
     private HorarioSemanalService servicio;
 
     /** Días guardados durante la prueba. */
@@ -55,6 +56,8 @@ class HorarioSemanalPersonalTest {
         ReflectionTestUtils.setField(servicio, "empleadoRepository", empleadoRepo);
         ReflectionTestUtils.setField(servicio, "solicitudRepository", solicitudRepo);
         ReflectionTestUtils.setField(servicio, "diaFeriadoRepository", mock(com.example.ControlNGR.repository.DiaFeriadoRepository.class));
+        eventos = mock(org.springframework.context.ApplicationEventPublisher.class);
+        ReflectionTestUtils.setField(servicio, "eventos", eventos);
 
         when(detalleRepo.save(any())).thenAnswer(inv -> {
             HorarioSemanalDetalle d = inv.getArgument(0);
@@ -124,7 +127,11 @@ class HorarioSemanalPersonalTest {
         req.setFechaInicio(LUNES_DESTINO);
         req.setFechaFin(LUNES_DESTINO.plusDays(6));
         req.setCopiarDeId(1);
-        return servicio.generarSemana(req);
+        HorarioSemanalResponseDTO creada = servicio.generarSemana(req);
+        // Al crear la semana se avisa para reservar las compensaciones en espera de esas fechas
+        org.mockito.Mockito.verify(eventos).publishEvent(new HorarioSemanalEvento(HorarioSemanalEvento.Tipo.CREADA, 2,
+                LUNES_DESTINO, LUNES_DESTINO.plusDays(6), List.of()));
+        return creada;
     }
 
     @Test

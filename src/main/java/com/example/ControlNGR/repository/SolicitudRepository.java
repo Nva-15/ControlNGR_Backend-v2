@@ -91,6 +91,23 @@ public interface SolicitudRepository extends JpaRepository<Solicitud, Integer> {
 
     // ---------- Aprobación automática de compensaciones ----------
 
+    /**
+     * Compensaciones que ocupan cupo en un equipo (aprobadas o reservadas en un horario en borrador)
+     * y se cruzan con el rango.
+     */
+    @Query("SELECT s FROM Solicitud s WHERE (s.estado = 'aprobado' OR (s.estado = 'pendiente' AND s.reservada = true)) " +
+           "AND s.tipoSolicitud.codigo = 'compensacion' " +
+           "AND s.empleado.departamento.id = :departamentoId AND s.fechaInicio <= :fin AND s.fechaFin >= :inicio")
+    List<Solicitud> findCompensacionesQueOcupanCupo(@Param("departamentoId") Integer departamentoId,
+                                                    @Param("inicio") LocalDate inicio,
+                                                    @Param("fin") LocalDate fin);
+
+    /** Pendientes sujetas a plazo o vencimiento: en espera, urgentes o reservadas. */
+    @Query("SELECT s FROM Solicitud s WHERE s.estado = 'pendiente' " +
+           "AND (s.motivoEspera IS NOT NULL OR s.urgente = true OR s.reservada = true) " +
+           "ORDER BY s.fechaSolicitud ASC, s.id ASC")
+    List<Solicitud> findPendientesConSeguimiento();
+
     /** Compensaciones aprobadas de los empleados de un equipo que se cruzan con el rango. */
     @Query("SELECT s FROM Solicitud s WHERE s.estado = 'aprobado' AND s.tipoSolicitud.codigo = 'compensacion' " +
            "AND s.empleado.departamento.id = :departamentoId AND s.fechaInicio <= :fin AND s.fechaFin >= :inicio")

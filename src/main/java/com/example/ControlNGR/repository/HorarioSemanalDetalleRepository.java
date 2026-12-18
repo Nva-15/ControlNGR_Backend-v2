@@ -93,10 +93,16 @@ public interface HorarioSemanalDetalleRepository extends JpaRepository<HorarioSe
     List<HorarioSemanalDetalle> findByEmpleadoIdAndFechaGreaterThanEqualAndOrigenTipoDia(
             Integer empleadoId, LocalDate fecha, String origenTipoDia);
 
-    /** Días publicados (semana activa) de los empleados activos de un equipo en una fecha. */
-    @Query("SELECT d FROM HorarioSemanalDetalle d WHERE d.fecha = :fecha AND d.horarioSemanal.estado = 'activo' " +
+    /**
+     * Días con horario creado (semana publicada o en borrador) de los empleados activos de un equipo
+     * en una fecha. Las semanas históricas no cuentan.
+     */
+    @Query("SELECT d FROM HorarioSemanalDetalle d WHERE d.fecha = :fecha AND d.horarioSemanal.estado IN ('activo', 'borrador') " +
            "AND d.empleado.departamento.id = :departamentoId AND d.empleado.activo = true")
-    List<HorarioSemanalDetalle> findPublicadosDeEquipoEnFecha(@Param("departamentoId") Integer departamentoId,
+    List<HorarioSemanalDetalle> findConHorarioDeEquipoEnFecha(@Param("departamentoId") Integer departamentoId,
                                                               @Param("fecha") LocalDate fecha);
+
+    /** Días de una semana reservados o asignados por solicitudes, con un origen dado. */
+    List<HorarioSemanalDetalle> findByHorarioSemanalIdAndOrigenTipoDia(Integer semanaId, String origenTipoDia);
 
 }

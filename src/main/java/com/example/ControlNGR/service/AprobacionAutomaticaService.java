@@ -18,9 +18,12 @@ import java.util.*;
  * Aprobación automática de compensaciones por equipo (departamento).
  * Una compensación se aprueba sola si cumple, en este orden: la antelación mínima, el máximo de
  * días por empleado en la semana, el cupo semanal del equipo y la cobertura mínima de cada día
- * (según el horario publicado). Si no cumple alguna regla queda en la sala de espera (pendiente)
- * para que la decida el supervisor; con el cupo del equipo lleno puede rechazarse, si el equipo
- * así lo tiene configurado. Las urgencias personales siempre van al supervisor.
+ * (según el horario creado, publicado o en borrador). Si cumple y algún día está en un horario en
+ * borrador, queda RESERVADA (ocupa cupo y bloquea el día) y se aprueba al publicarlo. Si no cumple
+ * alguna regla queda en la sala de espera (pendiente) para que la decida el supervisor; con el cupo
+ * del equipo lleno puede rechazarse, si el equipo así lo tiene configurado. Las urgencias
+ * personales siempre van al supervisor. Cada equipo define el plazo de respuesta (horas antes de la
+ * fecha pedida en que todo debe estar decidido) y cuándo se recuerda al supervisor.
  */
 @Service
 public class AprobacionAutomaticaService {
@@ -30,6 +33,8 @@ public class AprobacionAutomaticaService {
     static final String TIPO_COMPENSACION = "compensacion";
     /** Inicio del motivo de espera por cupo lleno: solo esas solicitudes tienen turno en la fila. */
     static final String MOTIVO_CUPO = "Cupo semanal del equipo completo";
+    /** Motivo de espera cuando algún día pedido aún no tiene horario creado. */
+    static final String MOTIVO_SIN_HORARIO = "Aún no hay horario creado";
 
     /** True si la solicitud espera que se libere un cupo del equipo (las demás esperan al supervisor). */
     public static boolean esperaCupo(Solicitud s) {
@@ -47,8 +52,8 @@ public class AprobacionAutomaticaService {
     /** Días de la solicitud y días ya aprobados en una semana (lunes a domingo). */
     record Semana(LocalDate lunes, int diasSolicitud, int diasEmpleado, int diasEquipo) {}
 
-    /** Cobertura de un día: si el horario está publicado, si el solicitante tiene turno y cuántos hay en turno (con él). */
-    record Dia(LocalDate fecha, boolean publicado, boolean tieneTurno, int enTurno) {}
+    /** Cobertura de un día: si hay horario creado, si el solicitante tiene turno y cuántos hay en turno (con él). */
+    record Dia(LocalDate fecha, boolean conHorario, boolean tieneTurno, int enTurno) {}
 
     private final AprobacionAutomaticaRepository repository;
     private final DepartamentoRepository departamentoRepository;
@@ -79,6 +84,13 @@ public class AprobacionAutomaticaService {
         return repository.bloquearPorDepartamento(depto).filter(c -> Boolean.TRUE.equals(c.getActivo()));
     }
 
+    /** Configuración activa del equipo, sin bloquear (para mostrar plazos). */
+    @Transactional(readOnly = true)
+    public Optional<AprobacionAutomatica> configuracionActiva(Integer departamentoId) {
+        if (departamentoId == null) return Optional.empty();
+        return repository.findByDepartamentoId(departamentoId).filter(c -> Boolean.TRUE.equals(c.getActivo()));
+    }
+
     // ==================== REGLAS ====================
 
     /** Evalúa una compensación con los datos actuales del equipo (la solicitud aún no está aprobada). */
@@ -88,9 +100,9 @@ public class AprobacionAutomaticaService {
         Integer depto = empleado.getDepartamentoId();
         LocalDate inicio = solicitud.getFechaInicio(), fin = solicitud.getFechaFin();
 
-        // Días ya aprobados por semana, del empleado y del equipo
+        // Días ya aprobados o reservados por semana, del empleado y del equipo
         LocalDate desde = lunes(inicio), hasta = lunes(fin).plusDays(6);
-        List<Solicitud> aprobadasEquipo = solicitudRepository.findCompensacionesAprobadasDeEquipo(depto, desde, hasta).stream()
+        List<Solicitud> aprobadasEquipo = solicitudRepository.findCompensacionesQueOcupanCupo(depto, desde, hasta).stream()
                 .filter(s -> !s.getId().equals(solicitud.getId())).toList();
         List<Semana> semanas = new ArrayList<>();
         for (LocalDate l = desde; !l.isAfter(fin); l = l.plusWeeks(1)) {
@@ -101,7 +113,7 @@ public class AprobacionAutomaticaService {
             semanas.add(new Semana(l, diasEnRango(solicitud, d, h), propios, equipo));
         }
 
-        // Cobertura de cada día según el horario publicado
+        // Cobertura de cada día según el horario creado (publicado o en borrador)
         List<Dia> dias = new ArrayList<>();
         for (LocalDate f = inicio; !f.isAfter(fin); f = f.plusDays(1)) {
             dias.add(cobertura(depto, empleado.getId(), f));
@@ -134,8 +146,8 @@ public class AprobacionAutomaticaService {
             }
         }
         for (Dia d : dias) {
-            if (!d.publicado()) {
-                return Resultado.espera("El horario del " + d.fecha().format(DDMM) + " aún no está publicado");
+            if (!d.conHorario()) {
+                return Resultado.espera(MOTIVO_SIN_HORARIO + " para el " + d.fecha().format(DDMM));
             }
             if (!d.tieneTurno()) {
                 return Resultado.espera("No tiene turno laboral el " + d.fecha().format(DDMM));
@@ -150,9 +162,12 @@ public class AprobacionAutomaticaService {
                 + " de " + cfg.getCupoSemanal() + " día(s) en la semana del " + s.lunes().format(DDMM));
     }
 
-    /** Quiénes del equipo tienen turno laboral ese día, sin contar a los que ya tienen una solicitud aprobada. */
+    /**
+     * Quiénes del equipo tienen turno laboral ese día, sin contar a los que ya tienen una solicitud
+     * aprobada. Los días reservados para otra compensación ya figuran como no laborales.
+     */
     private Dia cobertura(Integer depto, Integer solicitanteId, LocalDate fecha) {
-        List<HorarioSemanalDetalle> detalles = detalleRepository.findPublicadosDeEquipoEnFecha(depto, fecha);
+        List<HorarioSemanalDetalle> detalles = detalleRepository.findConHorarioDeEquipoEnFecha(depto, fecha);
         if (detalles.isEmpty()) return new Dia(fecha, false, false, 0);
         Set<Integer> enTurno = new HashSet<>();
         for (HorarioSemanalDetalle d : detalles) {
@@ -165,11 +180,65 @@ public class AprobacionAutomaticaService {
         return new Dia(fecha, true, tieneTurno, enTurno.size());
     }
 
-    /** Día laboral; también el marcado por una solicitud que ya no está aprobada (se restaura al confirmar). */
-    private static boolean esLaboral(HorarioSemanalDetalle d) {
+    /**
+     * Día laboral; también el marcado por una solicitud que ya no está aprobada, o por una reserva
+     * que ya no está vigente (se restauran al confirmar).
+     */
+    static boolean esLaboral(HorarioSemanalDetalle d) {
         if ("normal".equalsIgnoreCase(d.getTipoDia())) return true;
         Solicitud ref = d.getSolicitudRef();
-        return "solicitud_aprobada".equals(d.getOrigenTipoDia()) && ref != null && !Solicitud.APROBADO.equals(ref.getEstado());
+        if (HorarioSemanalDetalle.ORIGEN_SOLICITUD_APROBADA.equals(d.getOrigenTipoDia())) {
+            return ref != null && !Solicitud.APROBADO.equals(ref.getEstado());
+        }
+        if (HorarioSemanalDetalle.ORIGEN_RESERVA.equals(d.getOrigenTipoDia())) {
+            return ref != null && !ref.estaReservada() && !Solicitud.APROBADO.equals(ref.getEstado());
+        }
+        return false;
+    }
+
+    // ==================== PLAZO DE RESPUESTA Y RECORDATORIO ====================
+
+    /**
+     * Momento en que la solicitud debe estar decidida: N horas antes del inicio del día pedido. Si se
+     * envió cuando ese momento ya había pasado (poca anticipación), el plazo es el inicio del día pedido.
+     */
+    public static LocalDateTime plazoRespuesta(AprobacionAutomatica cfg, LocalDateTime pedida, LocalDate inicio) {
+        LocalDateTime inicioDia = inicio.atStartOfDay();
+        LocalDateTime plazo = inicioDia.minusHours(Math.max(0, cfg.getPlazoRespuestaHoras()));
+        return pedida != null && pedida.isAfter(plazo) ? inicioDia : plazo;
+    }
+
+    /** True si la solicitud llegó cuando el plazo normal ya había pasado: el supervisor la ve como prioritaria. */
+    public static boolean conPocaAnticipacion(AprobacionAutomatica cfg, LocalDateTime pedida, LocalDate inicio) {
+        return pedida != null && pedida.isAfter(inicio.atStartOfDay().minusHours(Math.max(0, cfg.getPlazoRespuestaHoras())));
+    }
+
+    /** Momento del recordatorio al supervisor (vacío si el equipo no usa recordatorio). */
+    public static Optional<LocalDateTime> momentoRecordatorio(AprobacionAutomatica cfg, LocalDate inicio) {
+        int horas = cfg.getRecordatorioHoras() == null ? 0 : cfg.getRecordatorioHoras();
+        return horas <= 0 ? Optional.empty() : Optional.of(inicio.atStartOfDay().minusHours(horas));
+    }
+
+    /**
+     * Antelación >= Recordatorio > Plazo. Con antelación 0 el plazo debe ser 0 (se decide hasta el inicio
+     * del día). El recordatorio 0 significa "sin recordatorio".
+     */
+    static void validarTiempos(int antelacion, int plazo, int recordatorio) {
+        if (antelacion > 0 && plazo >= antelacion) {
+            throw new IllegalArgumentException("El plazo de respuesta (" + plazo + " h) debe ser menor que la antelación mínima ("
+                    + antelacion + " h): si no, el supervisor no tendría tiempo de decidir");
+        }
+        if (antelacion == 0 && plazo != 0) {
+            throw new IllegalArgumentException("Con antelación mínima 0 h el plazo de respuesta debe ser 0 h");
+        }
+        if (recordatorio > 0 && recordatorio > antelacion) {
+            throw new IllegalArgumentException("El recordatorio (" + recordatorio + " h) no puede ser mayor que la antelación mínima ("
+                    + antelacion + " h)");
+        }
+        if (recordatorio > 0 && recordatorio <= plazo) {
+            throw new IllegalArgumentException("El recordatorio (" + recordatorio + " h) debe ser mayor que el plazo de respuesta ("
+                    + plazo + " h): si no, llegaría tarde");
+        }
     }
 
     static LocalDate lunes(LocalDate fecha) {
@@ -193,7 +262,7 @@ public class AprobacionAutomaticaService {
         m.put("activo", cfg.isPresent());
         if (cfg.isEmpty()) return m;
         LocalDate l = lunes(fecha == null ? LocalDate.now(LIMA) : fecha), d = l.plusDays(6);
-        List<Solicitud> aprobadas = solicitudRepository.findCompensacionesAprobadasDeEquipo(empleado.getDepartamentoId(), l, d);
+        List<Solicitud> aprobadas = solicitudRepository.findCompensacionesQueOcupanCupo(empleado.getDepartamentoId(), l, d);
         int equipo = aprobadas.stream().mapToInt(s -> diasEnRango(s, l, d)).sum();
         int propios = aprobadas.stream().filter(s -> s.getEmpleado().getId().equals(empleado.getId()))
                 .mapToInt(s -> diasEnRango(s, l, d)).sum();
@@ -205,6 +274,7 @@ public class AprobacionAutomaticaService {
         m.put("maximoPorEmpleado", cfg.get().getMaximoPorEmpleado());
         m.put("usadosEmpleado", propios);
         m.put("antelacionHoras", cfg.get().getAntelacionHoras());
+        m.put("plazoRespuestaHoras", cfg.get().getPlazoRespuestaHoras());
         return m;
     }
 
@@ -236,6 +306,9 @@ public class AprobacionAutomaticaService {
         c.setMaximoPorEmpleado(entero(body, "maximoPorEmpleado", c.getMaximoPorEmpleado(), 0, 7, "Máximo por empleado"));
         c.setMinimoEnTurno(entero(body, "minimoEnTurno", c.getMinimoEnTurno(), 0, 100, "Mínimo de personas en turno"));
         c.setAntelacionHoras(entero(body, "antelacionHoras", c.getAntelacionHoras(), 0, 720, "Antelación mínima"));
+        c.setPlazoRespuestaHoras(entero(body, "plazoRespuestaHoras", c.getPlazoRespuestaHoras(), 0, 720, "Plazo de respuesta"));
+        c.setRecordatorioHoras(entero(body, "recordatorioHoras", c.getRecordatorioHoras(), 0, 720, "Recordatorio al supervisor"));
+        validarTiempos(c.getAntelacionHoras(), c.getPlazoRespuestaHoras(), c.getRecordatorioHoras());
         if (body.containsKey("alLlenarse")) {
             String v = String.valueOf(body.get("alLlenarse")).trim().toUpperCase();
             if (!AprobacionAutomatica.ESPERA.equals(v) && !AprobacionAutomatica.RECHAZO.equals(v)) {
@@ -271,6 +344,8 @@ public class AprobacionAutomaticaService {
         m.put("maximoPorEmpleado", c != null ? c.getMaximoPorEmpleado() : 1);
         m.put("minimoEnTurno", c != null ? c.getMinimoEnTurno() : 1);
         m.put("antelacionHoras", c != null ? c.getAntelacionHoras() : 48);
+        m.put("plazoRespuestaHoras", c != null ? c.getPlazoRespuestaHoras() : 24);
+        m.put("recordatorioHoras", c != null ? c.getRecordatorioHoras() : 48);
         m.put("alLlenarse", c != null ? c.getAlLlenarse() : AprobacionAutomatica.ESPERA);
         m.put("promoverEspera", c == null || Boolean.TRUE.equals(c.getPromoverEspera()));
         m.put("actualizadoEn", c != null ? c.getActualizadoEn() : null);

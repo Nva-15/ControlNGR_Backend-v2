@@ -82,9 +82,9 @@ class AprobacionAutomaticaReglasTest {
     }
 
     @Test
-    void horarioNoPublicadoOSinTurno() {
+    void sinHorarioCreadoOSinTurno() {
         assertTrue(evaluar(cfg(4, 1, 1, 48, "ESPERA"), false, PEDIDA, 0, 0, new Dia(MIERCOLES, false, false, 0))
-                .motivo().contains("no está publicado"));
+                .motivo().startsWith("Aún no hay horario creado para el 28/10"));
         assertTrue(evaluar(cfg(4, 1, 1, 48, "ESPERA"), false, PEDIDA, 0, 0, new Dia(MIERCOLES, true, false, 5))
                 .motivo().contains("No tiene turno"));
     }

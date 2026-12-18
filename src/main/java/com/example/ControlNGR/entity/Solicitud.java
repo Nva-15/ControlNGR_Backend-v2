@@ -73,6 +73,17 @@ public class Solicitud {
     @Column(name = "aprobacion_automatica", nullable = false)
     private Boolean aprobacionAutomatica = false;
 
+    /**
+     * Compensación reservada en un horario en borrador: sigue pendiente, ocupa cupo y bloquea el día;
+     * se aprueba al publicar el horario o al vencer el plazo de respuesta.
+     */
+    @Column(name = "reservada", nullable = false)
+    private Boolean reservada = false;
+
+    /** Ya se recordó a los aprobadores que la solicitud sigue sin decidir. */
+    @Column(name = "recordatorio_enviado", nullable = false)
+    private Boolean recordatorioEnviado = false;
+
     @OneToMany(mappedBy = "solicitud", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<SolicitudEvidencia> evidencias = new ArrayList<>();
 
@@ -130,6 +141,13 @@ public class Solicitud {
 
     public String getMotivoEspera() { return motivoEspera; }
     public void setMotivoEspera(String motivoEspera) { this.motivoEspera = motivoEspera; }
+
+    public Boolean getReservada() { return reservada; }
+    public void setReservada(Boolean reservada) { this.reservada = reservada; }
+    public boolean estaReservada() { return Boolean.TRUE.equals(reservada) && PENDIENTE.equals(estado); }
+
+    public Boolean getRecordatorioEnviado() { return recordatorioEnviado; }
+    public void setRecordatorioEnviado(Boolean recordatorioEnviado) { this.recordatorioEnviado = recordatorioEnviado; }
 
     public Boolean getAprobacionAutomatica() { return aprobacionAutomatica; }
     public void setAprobacionAutomatica(Boolean aprobacionAutomatica) { this.aprobacionAutomatica = aprobacionAutomatica; }

@@ -28,6 +28,32 @@ public class NotificacionController {
     @Autowired
     private EmpleadoService empleadoService;
 
+    @Autowired
+    private com.example.ControlNGR.service.AvisoEmpleadoService avisoEmpleadoService;
+
+    @Autowired
+    private com.example.ControlNGR.security.UsuarioActual usuarioActual;
+
+    /** Avisos del colaborador autenticado (los más recientes primero). El admin no tiene avisos. */
+    @GetMapping("/avisos")
+    public ResponseEntity<?> avisos() {
+        Empleado empleado = usuarioActual.requerido().getEmpleado();
+        if (empleado == null) return ResponseEntity.ok(java.util.List.of());
+        return ResponseEntity.ok(avisoEmpleadoService.recientes(empleado.getId()));
+    }
+
+    @PostMapping("/avisos/{id}/leido")
+    public ResponseEntity<?> marcarLeido(@PathVariable("id") Long id) {
+        avisoEmpleadoService.marcarLeido(usuarioActual.empleadoRequerido().getId(), id);
+        return ResponseEntity.ok(Map.of("success", true));
+    }
+
+    @PostMapping("/avisos/leidos")
+    public ResponseEntity<?> marcarTodosLeidos() {
+        int n = avisoEmpleadoService.marcarTodosLeidos(usuarioActual.empleadoRequerido().getId());
+        return ResponseEntity.ok(Map.of("success", true, "marcados", n));
+    }
+
     @GetMapping("/resumen")
     public ResponseEntity<?> obtenerResumen(@RequestHeader("Authorization") String authHeader) {
         try {

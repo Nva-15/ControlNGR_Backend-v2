@@ -106,6 +106,26 @@ public class HorarioSemanalDetalle {
         }
     }
 
+    /** Origen de un día asignado por una solicitud aprobada. */
+    public static final String ORIGEN_SOLICITUD_APROBADA = "solicitud_aprobada";
+    /** Origen de un día reservado para una compensación pendiente (horario en borrador): no se le asigna turno. */
+    public static final String ORIGEN_RESERVA = "reserva_solicitud";
+
+    /** Día que viene de una solicitud (aprobada o reservada): el supervisor no lo edita. */
+    public boolean esDeSolicitud() {
+        return ORIGEN_SOLICITUD_APROBADA.equals(origenTipoDia) || ORIGEN_RESERVA.equals(origenTipoDia);
+    }
+
+    public boolean esReserva() {
+        return ORIGEN_RESERVA.equals(origenTipoDia);
+    }
+
+    /** Reserva el día para una compensación pendiente: queda como no laboral y sin turno. */
+    public void marcarPorReserva(Solicitud solicitud) {
+        marcarPorSolicitud(solicitud);
+        this.origenTipoDia = ORIGEN_RESERVA;
+    }
+
     // Marcar como día de solicitud aprobada
     public void marcarPorSolicitud(Solicitud solicitud) {
         this.solicitudRef = solicitud;

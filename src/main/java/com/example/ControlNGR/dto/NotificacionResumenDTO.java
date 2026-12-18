@@ -7,6 +7,7 @@ public class NotificacionResumenDTO {
     private long solicitudesRechazadas;    // mis solicitudes rechazadas recientemente
     private long eventosSinResponder;      // eventos activos sin responder
     private long alertasAsistencia;        // alertas de asistencia nuevas (jefaturas)
+    private long avisosNuevos;             // avisos del sistema sin leer (p. ej. compensación reservada/aprobada)
     private boolean miRecordHabilitado;    // muestra "Mi asistencia" en el menu (panel habilitado y marca asistencia)
     private long totalNotificaciones;      // suma total
 
@@ -14,11 +15,14 @@ public class NotificacionResumenDTO {
 
     public void calcularTotal() {
         this.totalNotificaciones = solicitudesPendientes + solicitudesAprobadas
-                + solicitudesRechazadas + eventosSinResponder + alertasAsistencia;
+                + solicitudesRechazadas + eventosSinResponder + alertasAsistencia + avisosNuevos;
     }
 
     public boolean isMiRecordHabilitado() { return miRecordHabilitado; }
     public void setMiRecordHabilitado(boolean v) { this.miRecordHabilitado = v; }
+
+    public long getAvisosNuevos() { return avisosNuevos; }
+    public void setAvisosNuevos(long v) { this.avisosNuevos = v; }
 
     public long getAlertasAsistencia() { return alertasAsistencia; }
     public void setAlertasAsistencia(long v) { this.alertasAsistencia = v; }

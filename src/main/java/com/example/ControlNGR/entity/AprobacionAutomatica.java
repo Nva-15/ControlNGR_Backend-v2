@@ -34,6 +34,14 @@ public class AprobacionAutomatica {
     @Column(name = "antelacion_horas", nullable = false)
     private Integer antelacionHoras = 48;
 
+    /** Horas antes de la fecha pedida en que la solicitud debe estar decidida (reservadas se aprueban, en espera se rechazan). */
+    @Column(name = "plazo_respuesta_horas", nullable = false)
+    private Integer plazoRespuestaHoras = 24;
+
+    /** Horas antes de la fecha pedida en que se recuerda al supervisor lo que sigue sin decidir (0 = sin recordatorio). */
+    @Column(name = "recordatorio_horas", nullable = false)
+    private Integer recordatorioHoras = 48;
+
     @Column(name = "al_llenarse", nullable = false, length = 10)
     private String alLlenarse = ESPERA;
 
@@ -58,6 +66,10 @@ public class AprobacionAutomatica {
     public Integer getMinimoEnTurno() { return minimoEnTurno; }
     public void setMinimoEnTurno(Integer minimoEnTurno) { this.minimoEnTurno = minimoEnTurno; }
     public Integer getAntelacionHoras() { return antelacionHoras; }
+    public Integer getPlazoRespuestaHoras() { return plazoRespuestaHoras; }
+    public void setPlazoRespuestaHoras(Integer plazoRespuestaHoras) { this.plazoRespuestaHoras = plazoRespuestaHoras; }
+    public Integer getRecordatorioHoras() { return recordatorioHoras; }
+    public void setRecordatorioHoras(Integer recordatorioHoras) { this.recordatorioHoras = recordatorioHoras; }
     public void setAntelacionHoras(Integer antelacionHoras) { this.antelacionHoras = antelacionHoras; }
     public String getAlLlenarse() { return alLlenarse; }
     public void setAlLlenarse(String alLlenarse) { this.alLlenarse = alLlenarse; }

@@ -48,6 +48,14 @@ public class HorarioSemanalService {
     @Autowired
     private DiaFeriadoRepository diaFeriadoRepository;
 
+    @Autowired
+    private AprobacionAutomaticaRepository aprobacionAutomaticaRepository;
+
+    @Autowired
+    private org.springframework.context.ApplicationEventPublisher eventos;
+
+    private static final DateTimeFormatter DDMM = DateTimeFormatter.ofPattern("dd/MM");
+
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
 
     /** Día creado sin horario base (la persona aún no lo tenía): se completa al registrarlo. */
@@ -111,6 +119,10 @@ public class HorarioSemanalService {
         // Aplicar solicitudes aprobadas que caigan en este rango
         logger.debug("Aplicando solicitudes aprobadas...");
         aplicarSolicitudesAprobadas(semana);
+
+        // Al confirmarse: se reservan, por orden de llegada, las compensaciones en espera de estas fechas
+        eventos.publishEvent(new HorarioSemanalEvento(HorarioSemanalEvento.Tipo.CREADA, semana.getId(),
+                semana.getFechaInicio(), semana.getFechaFin(), List.of()));
 
         logger.info("Construyendo response DTO...");
         HorarioSemanalResponseDTO response = construirResponseDTO(semana);
@@ -207,7 +219,7 @@ public class HorarioSemanalService {
     /** Un día del origen se copia si es parte del patrón semanal: ni de una solicitud ni pendiente de horario base. */
     static boolean esCopiable(HorarioSemanalDetalle detalle) {
         return detalle != null
-                && !"solicitud_aprobada".equals(detalle.getOrigenTipoDia())
+                && !detalle.esDeSolicitud()
                 && !ORIGEN_SIN_HORARIO_BASE.equals(detalle.getOrigenTipoDia())
                 && TIPOS_DIA_COPIABLES.contains(detalle.getTipoDia() == null ? "normal" : detalle.getTipoDia());
     }
@@ -505,14 +517,16 @@ public class HorarioSemanalService {
 
         HorarioSemanal semana = null;
         Set<Integer> empleados = new HashSet<>();
+        List<String> omitidos = new ArrayList<>();
 
         for (Integer detalleId : detalleIds) {
             HorarioSemanalDetalle detalle = detalleRepository.findById(detalleId)
                     .orElseThrow(() -> new RuntimeException("Detalle no encontrado con ID: " + detalleId));
 
-            // Solo actualizar si no viene de una solicitud aprobada
-            if ("solicitud_aprobada".equals(detalle.getOrigenTipoDia())) {
-                logger.warn("Saltando detalle ID {} - viene de solicitud aprobada", detalleId);
+            // Solo actualizar si no viene de una solicitud aprobada o reservada
+            if (detalle.esDeSolicitud()) {
+                logger.warn("Saltando detalle ID {} - viene de una solicitud ({})", detalleId, detalle.getOrigenTipoDia());
+                if (detalle.esReserva()) omitidos.add(mensajeReserva(detalle));
                 continue;
             }
 
@@ -528,11 +542,14 @@ public class HorarioSemanalService {
         }
 
         if (semana == null) {
-            throw new RuntimeException("No se pudo actualizar ningún día");
+            throw new RuntimeException(omitidos.isEmpty() ? "No se pudo actualizar ningún día" : String.join(" ", omitidos));
         }
 
         validarDescansos(semana, empleados);
-        return construirResponseDTO(semana);
+        HorarioSemanalResponseDTO dto = construirResponseDTO(semana);
+        dto.getAvisos().addAll(omitidos);
+        dto.getAvisos().addAll(avisosCobertura(semana, empleados));
+        return dto;
     }
 
     /**
@@ -549,12 +566,15 @@ public class HorarioSemanalService {
             porFecha.put(d.getFecha().toString(), d);
         }
         int actualizados = 0;
+        List<String> omitidos = new ArrayList<>();
         for (TurnoSemanaDTO.Dia dia : turnos.dias()) {
             HorarioSemanalDetalle detalle = porFecha.get(dia.clave());
             if (detalle == null) {
                 throw new IllegalArgumentException("El día " + dia.clave() + " no pertenece a la semana de este colaborador");
             }
-            if ("solicitud_aprobada".equals(detalle.getOrigenTipoDia())) {
+            if (detalle.esDeSolicitud()) {
+                // Los días reservados se respetan: no se les asigna turno
+                if (detalle.esReserva() && dia.esLaboral()) omitidos.add(mensajeReserva(detalle));
                 continue;
             }
             aplicarTurno(detalle, dia);
@@ -563,10 +583,20 @@ public class HorarioSemanalService {
             actualizados++;
         }
         if (actualizados == 0) {
-            throw new IllegalArgumentException("No hay días que se puedan modificar (los días por solicitud aprobada no se cambian)");
+            throw new IllegalArgumentException("No hay días que se puedan modificar (los días por solicitud aprobada o reservada no se cambian)");
         }
         validarDescansos(porFecha.values());
-        return construirResponseDTO(semana);
+        HorarioSemanalResponseDTO dto = construirResponseDTO(semana);
+        dto.getAvisos().addAll(omitidos);
+        dto.getAvisos().addAll(avisosCobertura(semana, List.of(empleadoId)));
+        return dto;
+    }
+
+    private static String mensajeReserva(HorarioSemanalDetalle detalle) {
+        Solicitud s = detalle.getSolicitudRef();
+        return "El " + detalle.getFecha().format(DDMM) + " de " + detalle.getEmpleado().getNombre()
+                + " está reservado para su compensación" + (s != null ? " (solicitud #" + s.getId() + ")" : "")
+                + ": no se le asigna turno.";
     }
 
     private void aplicarTurno(HorarioSemanalDetalle detalle, TurnoSemanaDTO.Dia dia) {
@@ -665,8 +695,13 @@ public class HorarioSemanalService {
         HorarioSemanalDetalle detalle = detalleRepository.findById(detalleId)
                 .orElseThrow(() -> new RuntimeException("Detalle no encontrado"));
 
+        // Los días reservados para una compensación se respetan
+        if (detalle.esReserva()) {
+            throw new IllegalStateException(mensajeReserva(detalle)
+                    + " Si corresponde, decida la solicitud en Solicitudes → Por aprobar.");
+        }
         // Solo actualizar si no viene de una solicitud aprobada
-        if ("solicitud_aprobada".equals(detalle.getOrigenTipoDia())) {
+        if (detalle.esDeSolicitud()) {
             throw new RuntimeException("No se puede modificar un día asignado por solicitud aprobada. " +
                     "Primero debe rechazar la solicitud.");
         }
@@ -700,7 +735,9 @@ public class HorarioSemanalService {
         detalle.setOrigenTipoDia("manual");
         detalleRepository.save(detalle);
         validarDescansos(detalle.getHorarioSemanal(), List.of(detalle.getEmpleado().getId()));
-        return construirResponseDTO(detalle.getHorarioSemanal());
+        HorarioSemanalResponseDTO dto = construirResponseDTO(detalle.getHorarioSemanal());
+        dto.getAvisos().addAll(avisosCobertura(detalle.getHorarioSemanal(), List.of(detalle.getEmpleado().getId())));
+        return dto;
     }
 
     @Transactional
@@ -714,8 +751,14 @@ public class HorarioSemanalService {
                     ". Estados válidos: " + String.join(", ", estadosValidos));
         }
 
+        String anterior = semana.getEstado();
         semana.setEstado(nuevoEstado.toLowerCase());
         horarioSemanalRepository.save(semana);
+        if ("activo".equals(semana.getEstado()) && !"activo".equals(anterior)) {
+            // Al confirmarse: se aprueban las reservas y se revisan las compensaciones en espera
+            eventos.publishEvent(new HorarioSemanalEvento(HorarioSemanalEvento.Tipo.PUBLICADA, semana.getId(),
+                    semana.getFechaInicio(), semana.getFechaFin(), List.of()));
+        }
         return construirResponseDTO(semana);
     }
 
@@ -728,7 +771,95 @@ public class HorarioSemanalService {
             throw new RuntimeException("Solo se pueden eliminar semanas en estado 'borrador'");
         }
 
+        // Las compensaciones reservadas en esta semana vuelven a la sala de espera (al confirmarse)
+        List<Integer> reservadas = detalleRepository.findByHorarioSemanalIdAndOrigenTipoDia(id, HorarioSemanalDetalle.ORIGEN_RESERVA)
+                .stream().map(HorarioSemanalDetalle::getSolicitudRef).filter(Objects::nonNull)
+                .map(Solicitud::getId).distinct().toList();
         horarioSemanalRepository.delete(semana);
+        eventos.publishEvent(new HorarioSemanalEvento(HorarioSemanalEvento.Tipo.ELIMINADA, id,
+                semana.getFechaInicio(), semana.getFechaFin(), reservadas));
+    }
+
+    // ==================== RESERVAS DE COMPENSACIÓN ====================
+
+    /** Marca como reservados los días de la compensación que ya tienen horario creado. */
+    @Transactional
+    public void marcarReserva(Solicitud solicitud) {
+        for (LocalDate f = solicitud.getFechaInicio(); !f.isAfter(solicitud.getFechaFin()); f = f.plusDays(1)) {
+            detalleRepository.findByEmpleadoIdAndFecha(solicitud.getEmpleado().getId(), f).ifPresent(d -> {
+                if (!"historico".equals(d.getHorarioSemanal().getEstado())) {
+                    d.marcarPorReserva(solicitud);
+                    detalleRepository.save(d);
+                }
+            });
+        }
+    }
+
+    /** Libera los días reservados por la solicitud: vuelven al horario base de la persona. */
+    @Transactional
+    public void liberarReserva(Integer solicitudId) {
+        for (HorarioSemanalDetalle d : detalleRepository.findBySolicitudRefId(solicitudId)) {
+            if (!d.esReserva()) continue;
+            d.revertirSolicitud();
+            completarDesdeHorarioBase(d);
+            detalleRepository.save(d);
+        }
+    }
+
+    /** Ids de las compensaciones con días reservados en la semana. */
+    @Transactional(readOnly = true)
+    public List<Integer> reservasDeSemana(Integer semanaId) {
+        return detalleRepository.findByHorarioSemanalIdAndOrigenTipoDia(semanaId, HorarioSemanalDetalle.ORIGEN_RESERVA)
+                .stream().map(HorarioSemanalDetalle::getSolicitudRef).filter(Objects::nonNull)
+                .map(Solicitud::getId).distinct().toList();
+    }
+
+    /** True si todos los días de la solicitud están en semanas publicadas (activas). */
+    @Transactional(readOnly = true)
+    public boolean todosLosDiasPublicados(Solicitud solicitud) {
+        for (LocalDate f = solicitud.getFechaInicio(); !f.isAfter(solicitud.getFechaFin()); f = f.plusDays(1)) {
+            Optional<HorarioSemanalDetalle> d = detalleRepository.findByEmpleadoIdAndFecha(solicitud.getEmpleado().getId(), f);
+            if (d.isEmpty() || !"activo".equals(d.get().getHorarioSemanal().getEstado())) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Tras editar la semana: avisa (sin impedir el cambio) los días que quedan bajo la cobertura mínima
+     * del equipo cuando ese día hay compensaciones aprobadas o reservadas. Solo equipos con aprobación
+     * automática activa y solo los equipos de las personas editadas.
+     */
+    List<String> avisosCobertura(HorarioSemanal semana, Collection<Integer> empleadoIds) {
+        List<String> avisos = new ArrayList<>();
+        try {
+            Set<Integer> deptos = new TreeSet<>();
+            for (Integer id : empleadoIds) {
+                empleadoRepository.findById(id).map(Empleado::getDepartamentoId).ifPresent(deptos::add);
+            }
+            List<HorarioSemanalDetalle> detalles = detalleRepository.findByHorarioSemanalIdOrdenado(semana.getId());
+            for (Integer depto : deptos) {
+                Optional<AprobacionAutomatica> cfg = aprobacionAutomaticaRepository.findByDepartamentoId(depto)
+                        .filter(c -> Boolean.TRUE.equals(c.getActivo()));
+                if (cfg.isEmpty()) continue;
+                Map<LocalDate, List<HorarioSemanalDetalle>> porFecha = detalles.stream()
+                        .filter(d -> depto.equals(d.getEmpleado().getDepartamentoId()) && Boolean.TRUE.equals(d.getEmpleado().getActivo()))
+                        .collect(Collectors.groupingBy(HorarioSemanalDetalle::getFecha, TreeMap::new, Collectors.toList()));
+                for (Map.Entry<LocalDate, List<HorarioSemanalDetalle>> e : porFecha.entrySet()) {
+                    boolean hayCompensacion = e.getValue().stream().anyMatch(d -> d.esDeSolicitud() && d.getSolicitudRef() != null
+                            && AprobacionAutomaticaService.TIPO_COMPENSACION.equals(d.getSolicitudRef().getTipo()));
+                    if (!hayCompensacion) continue;
+                    long enTurno = e.getValue().stream().filter(AprobacionAutomaticaService::esLaboral).count();
+                    if (enTurno < cfg.get().getMinimoEnTurno()) {
+                        avisos.add("Cobertura: el " + e.getKey().format(DDMM) + " " + cfg.get().getDepartamento().getNombre()
+                                + " queda con " + enTurno + " en turno (mínimo " + cfg.get().getMinimoEnTurno()
+                                + ") con las compensaciones de ese día.");
+                    }
+                }
+            }
+        } catch (Exception e) {
+            logger.warn("No se pudo revisar la cobertura de la semana {}: {}", semana.getId(), e.getMessage());
+        }
+        return avisos;
     }
 
     // ==================== HELPERS ====================

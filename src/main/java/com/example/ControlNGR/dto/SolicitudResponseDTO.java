@@ -34,6 +34,10 @@ public class SolicitudResponseDTO {
     /** Posición en la sala de espera de su equipo para esa semana (1 = la primera). */
     private Integer posicionEspera;
     private boolean aprobacionAutomatica;
+    /** Compensación reservada en un horario en borrador: se aprobará al publicarse (o al vencer el plazo). */
+    private boolean reservada;
+    /** Hasta cuándo se decide (solo pendientes de equipos con aprobación automática). */
+    private LocalDateTime plazoRespuesta;
     private List<EvidenciaDTO> evidencias;
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ISO_LOCAL_DATE;
@@ -73,6 +77,7 @@ public class SolicitudResponseDTO {
         this.motivoUrgencia = solicitud.getMotivoUrgencia();
         this.motivoEspera = Solicitud.PENDIENTE.equals(solicitud.getEstado()) ? solicitud.getMotivoEspera() : null;
         this.aprobacionAutomatica = Boolean.TRUE.equals(solicitud.getAprobacionAutomatica());
+        this.reservada = solicitud.estaReservada();
     }
 
     public Integer getId() { return id; }
@@ -103,4 +108,7 @@ public class SolicitudResponseDTO {
     public Integer getPosicionEspera() { return posicionEspera; }
     public void setPosicionEspera(Integer posicionEspera) { this.posicionEspera = posicionEspera; }
     public boolean isAprobacionAutomatica() { return aprobacionAutomatica; }
+    public boolean isReservada() { return reservada; }
+    public LocalDateTime getPlazoRespuesta() { return plazoRespuesta; }
+    public void setPlazoRespuesta(LocalDateTime plazoRespuesta) { this.plazoRespuesta = plazoRespuesta; }
 }

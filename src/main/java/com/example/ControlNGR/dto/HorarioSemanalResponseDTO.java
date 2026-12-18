@@ -31,6 +31,10 @@ public class HorarioSemanalResponseDTO {
 
     /** Feriados registrados dentro de la semana: fecha (AAAA-MM-DD) → descripción. */
     private java.util.Map<String, String> feriados = new java.util.LinkedHashMap<>();
+    /** Mensajes tras editar: días reservados que no se cambiaron y días bajo la cobertura mínima. */
+    private List<String> avisos = new java.util.ArrayList<>();
+    public List<String> getAvisos() { return avisos; }
+    public void setAvisos(List<String> avisos) { this.avisos = avisos; }
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ISO_LOCAL_DATE;
     private static final DateTimeFormatter DATETIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");

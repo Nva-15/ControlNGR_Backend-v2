@@ -82,6 +82,8 @@ public class VacacionesService {
 
         List<Empleado> empleados = empleadoRepository.findByActivo(true);
         for (Empleado empleado : empleados) {
+            // Departamento desactivado: se abona al reactivarlo (el proceso genera todo lo pendiente hasta hoy)
+            if (!empleado.departamentoActivo()) continue;
             if (empleado.getIngreso() == null || empleado.getUsuario() == null
                     || !Boolean.TRUE.equals(empleado.getUsuario().getTipoUsuario().getPuedeSolicitar())) {
                 continue;

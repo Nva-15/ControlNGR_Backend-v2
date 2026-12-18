@@ -5,6 +5,7 @@ import com.example.ControlNGR.entity.TipoUsuario;
 import com.example.ControlNGR.entity.Usuario;
 import com.example.ControlNGR.repository.TipoUsuarioRepository;
 import com.example.ControlNGR.repository.UsuarioRepository;
+import com.example.ControlNGR.security.AccesoDenegadoException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,7 +35,19 @@ public class UsuarioService {
         if (u == null || !Boolean.TRUE.equals(u.getActivo())) return false;
         if (u.getTipoUsuario() == null || !Boolean.TRUE.equals(u.getTipoUsuario().getActivo())) return false;
         Empleado e = u.getEmpleado();
-        return e == null ? Boolean.TRUE.equals(u.getTipoUsuario().getEsSistema()) : Boolean.TRUE.equals(e.getActivo());
+        return e == null ? Boolean.TRUE.equals(u.getTipoUsuario().getEsSistema()) : e.estaHabilitado();
+    }
+
+    /** Mensaje para quien ingresó bien sus datos pero su departamento está desactivado. */
+    public static final String DEPARTAMENTO_INACTIVO =
+            "Su departamento está desactivado. Consulte con el administrador del sistema.";
+
+    /** El único impedimento para ingresar es que su departamento está desactivado. */
+    private boolean soloDepartamentoInactivo(Usuario u) {
+        Empleado e = u.getEmpleado();
+        if (e == null || e.departamentoActivo()) return false;
+        return Boolean.TRUE.equals(u.getActivo()) && u.getTipoUsuario() != null
+                && Boolean.TRUE.equals(u.getTipoUsuario().getActivo()) && Boolean.TRUE.equals(e.getActivo());
     }
 
     /** Hash BCrypt de una clave aleatoria, para comparar cuando el usuario no existe. */
@@ -55,7 +68,12 @@ public class UsuarioService {
             return Optional.empty();
         }
         Usuario u = opt.get();
-        if (!puedeIngresar(u) || !passwordEncoder.matches(password, u.getPassword())) {
+        if (!passwordEncoder.matches(password, u.getPassword())) {
+            return Optional.empty();
+        }
+        if (!puedeIngresar(u)) {
+            // Solo con la contraseña correcta se dice el motivo: así no se revela nada a quien no la sabe
+            if (soloDepartamentoInactivo(u)) throw new AccesoDenegadoException(DEPARTAMENTO_INACTIVO);
             return Optional.empty();
         }
         u.setUltimoAcceso(LocalDateTime.now());

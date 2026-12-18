@@ -210,7 +210,8 @@ public class ResumenAsistenciaService {
 
         List<Dia> resultado = new ArrayList<>();
         for (Empleado e : empleadoRepository.findAll()) {
-            boolean activo = Boolean.TRUE.equals(e.getActivo());
+            // Un departamento desactivado se trata como personal inactivo: su historial llega hasta su última marcación
+            boolean activo = e.estaHabilitado();
             if (!e.tieneHorario() && !conMarcacion.contains(e.getId())) continue;
             LocalDate fin = hasta;
             if (!activo) {

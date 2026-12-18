@@ -107,6 +107,18 @@ public class Empleado {
         return departamento != null ? departamento.getNombre() : null;
     }
 
+    /** Su departamento está activo (o no tiene departamento). Un departamento desactivado no ingresa ni marca. */
+    @JsonProperty("departamentoActivo")
+    public boolean departamentoActivo() {
+        return departamento == null || Boolean.TRUE.equals(departamento.getActivo());
+    }
+
+    /** Activo y con su departamento activo: puede ingresar, marcar y entra en horarios y tareas automáticas. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public boolean estaHabilitado() {
+        return Boolean.TRUE.equals(activo) && departamentoActivo();
+    }
+
     // ---- Getters y Setters ----
     public Integer getId() { return id; }
     public void setId(Integer id) { this.id = id; }

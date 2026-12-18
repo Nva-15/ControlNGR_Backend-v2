@@ -76,6 +76,9 @@ public class AsistenciaService {
         if (!Boolean.TRUE.equals(empleado.getUsuario().getTipoUsuario().getMarcaAsistencia())) {
             throw new AccesoDenegadoException("Su rol no registra asistencia");
         }
+        if (!empleado.departamentoActivo()) {
+            throw new AccesoDenegadoException("Su departamento está desactivado: no puede registrar asistencia.");
+        }
         redService.validarIp(ipCliente);
         // Reconocimiento facial: el servidor compara el rostro capturado con el registrado
         FacialService.Verificacion verificacion = facialService.verificar(empleado, request.getDescriptor());

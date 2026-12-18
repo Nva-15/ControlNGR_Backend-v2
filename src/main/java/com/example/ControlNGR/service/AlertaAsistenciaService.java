@@ -132,12 +132,16 @@ public class AlertaAsistenciaService {
         return total;
     }
 
+    /** Las personas de un departamento desactivado no generan ni muestran alertas. */
+    private static final String DEPTO_ACTIVO =
+            "(e.departamento_id IS NULL OR EXISTS (SELECT 1 FROM departamentos dx WHERE dx.id = e.departamento_id AND dx.activo = 1))";
+
     /** empleadoId → [valor, detalle, departamento] de quienes alcanzan el umbral (solo personal activo). */
     private Map<Integer, Object[]> calcular(Config c, Periodo p) {
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("desde", Date.valueOf(p.desde())).addValue("hasta", Date.valueOf(p.hasta())).addValue("umbral", c.umbral());
         String base = " FROM asistencia_resumen_diario r JOIN empleados e ON e.id = r.empleado_id"
-                + " WHERE e.activo = 1 AND r.fecha BETWEEN :desde AND :hasta";
+                + " WHERE e.activo = 1 AND " + DEPTO_ACTIVO + " AND r.fecha BETWEEN :desde AND :hasta";
         Map<Integer, Object[]> r = new LinkedHashMap<>();
         switch (c.tipo()) {
             case FALTAS -> jdbc.query("SELECT r.empleado_id id, MAX(r.departamento_id) d, SUM(r.estado = 'falta') n" + base
@@ -199,7 +203,7 @@ public class AlertaAsistenciaService {
             MapSqlParameterSource params = new MapSqlParameterSource().addValue("t", c.tipo()).addValue("k", p.clave());
             String sql = "SELECT a.empleado_id, e.nombre, d.nombre depto, a.valor, a.umbral, a.detalle, a.periodo_desde, a.periodo_hasta, a.creado_en "
                     + "FROM alerta_asistencia a JOIN empleados e ON e.id = a.empleado_id LEFT JOIN departamentos d ON d.id = a.departamento_id "
-                    + "WHERE a.tipo = :t AND a.periodo_clave = :k AND e.activo = 1";
+                    + "WHERE a.tipo = :t AND a.periodo_clave = :k AND e.activo = 1 AND " + DEPTO_ACTIVO;
             sql += ReporteAsistenciaService.condicionAlcance(alcance, params);
             if (depto != null) { sql += " AND a.departamento_id = :d"; params.addValue("d", depto); }
             jdbc.query(sql, params, rs -> {
@@ -243,7 +247,7 @@ public class AlertaAsistenciaService {
                 MapSqlParameterSource params = new MapSqlParameterSource().addValue("t", c.tipo())
                         .addValue("k", periodo(c.periodo(), hoy).clave());
                 String sql = "SELECT COUNT(*) FROM alerta_asistencia a JOIN empleados e ON e.id = a.empleado_id "
-                        + "WHERE a.tipo = :t AND a.periodo_clave = :k AND e.activo = 1";
+                        + "WHERE a.tipo = :t AND a.periodo_clave = :k AND e.activo = 1 AND " + DEPTO_ACTIVO;
                 sql += ReporteAsistenciaService.condicionAlcance(alcance, params);
                 if (visto != null) { sql += " AND a.creado_en > :v"; params.addValue("v", Timestamp.valueOf(visto)); }
                 Long x = jdbc.queryForObject(sql, params, Long.class);

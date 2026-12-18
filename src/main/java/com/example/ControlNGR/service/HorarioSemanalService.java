@@ -245,7 +245,7 @@ public class HorarioSemanalService {
      */
     @Transactional
     public int incorporarEmpleado(Empleado empleado) {
-        if (empleado == null || !Boolean.TRUE.equals(empleado.getActivo()) || !empleado.tieneHorario()) {
+        if (empleado == null || !empleado.estaHabilitado() || !empleado.tieneHorario()) {
             return 0;
         }
         return incorporar(List.of(empleado), LocalDate.now());
@@ -881,7 +881,7 @@ public class HorarioSemanalService {
             Empleado empleado = detallesEmpleado.get(0).getEmpleado();
 
             // Excluir empleados inactivos y roles sin horario (configurable en el panel admin)
-            if (!Boolean.TRUE.equals(empleado.getActivo()) || !empleado.tieneHorario()) continue;
+            if (!empleado.estaHabilitado() || !empleado.tieneHorario()) continue;
             EmpleadoHorarioSemanalDTO empDTO = new EmpleadoHorarioSemanalDTO(
                     empleado.getId(),
                     empleado.getNombre(),

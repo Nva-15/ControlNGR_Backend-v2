@@ -438,6 +438,7 @@ public class SolicitudService {
                     for (Integer id : reservas == null ? List.<Integer>of() : reservas) {
                         enTransaccion("confirmar la reserva " + id, () -> solicitudRepository.findById(id)
                                 .filter(Solicitud::estaReservada)
+                                .filter(sol -> sol.getEmpleado().departamentoActivo())
                                 .filter(horarioSemanalService::todosLosDiasPublicados)
                                 .ifPresent(sol -> aprobarAutomaticamente(sol, "Aprobada automáticamente al publicarse el horario")));
                     }
@@ -490,6 +491,7 @@ public class SolicitudService {
 
     private static boolean reevaluable(Solicitud s, LocalDate inicio, LocalDate fin, LocalDate hoy) {
         return AprobacionAutomaticaService.esCompensacion(s) && !Boolean.TRUE.equals(s.getUrgente())
+                && s.getEmpleado().departamentoActivo()
                 && !s.getFechaInicio().isBefore(hoy)
                 && !s.getFechaInicio().isAfter(fin) && !s.getFechaFin().isBefore(inicio);
     }
@@ -535,6 +537,8 @@ public class SolicitudService {
     }
 
     void revisarPlazo(Solicitud s, LocalDateTime ahora) {
+        // Departamento desactivado: sus solicitudes quedan como están hasta que se reactive
+        if (!s.getEmpleado().departamentoActivo()) return;
         Optional<AprobacionAutomatica> cfg = AprobacionAutomaticaService.esCompensacion(s)
                 ? aprobacionAutomatica.bloquearConfiguracionActiva(s.getEmpleado()) : Optional.empty();
         LocalDate hoy = ahora.toLocalDate();
@@ -583,7 +587,7 @@ public class SolicitudService {
         try {
             nuevaTransaccion.executeWithoutResult(status -> {
                 for (Solicitud s : solicitudRepository.findEsperaHasta(manana)) {
-                    if (!s.getFechaInicio().equals(manana)) continue;
+                    if (!s.getFechaInicio().equals(manana) || !s.getEmpleado().departamentoActivo()) continue;
                     // Los equipos con aprobación automática usan su propio recordatorio (seguimientoPlazos)
                     if (AprobacionAutomaticaService.esCompensacion(s)
                             && aprobacionAutomatica.configuracionActiva(s.getEmpleado().getDepartamentoId()).isPresent()) continue;

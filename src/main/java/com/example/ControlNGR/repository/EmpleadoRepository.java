@@ -43,12 +43,13 @@ public interface EmpleadoRepository extends JpaRepository<Empleado, Integer> {
 
     /** Personal activo cuyo rol marca asistencia con horario (configurable por rol en el panel admin):
      *  aparece en Horarios y en el reporte de asistencia. */
-    @Query("SELECT e FROM Empleado e LEFT JOIN e.usuario u LEFT JOIN u.tipoUsuario t " +
-           "WHERE e.activo = true AND (t IS NULL OR (t.marcaAsistencia = true AND t.conHorario = true))")
+    @Query("SELECT e FROM Empleado e LEFT JOIN e.usuario u LEFT JOIN u.tipoUsuario t LEFT JOIN e.departamento d " +
+           "WHERE e.activo = true AND (d IS NULL OR d.activo = true) " +
+           "AND (t IS NULL OR (t.marcaAsistencia = true AND t.conHorario = true))")
     List<Empleado> findEmpleadosConHorario();
 
-    @Query("SELECT e FROM Empleado e WHERE LOWER(e.usuario.tipoUsuario.codigo) = LOWER(:rol) " +
-           "AND e.activo = true AND e.usuario.tipoUsuario.marcaAsistencia = true " +
+    @Query("SELECT e FROM Empleado e LEFT JOIN e.departamento d WHERE LOWER(e.usuario.tipoUsuario.codigo) = LOWER(:rol) " +
+           "AND e.activo = true AND (d IS NULL OR d.activo = true) AND e.usuario.tipoUsuario.marcaAsistencia = true " +
            "AND e.usuario.tipoUsuario.conHorario = true")
     List<Empleado> findEmpleadosConHorarioPorRol(@Param("rol") String rol);
 

@@ -33,6 +33,13 @@ public class Departamento {
     public Integer getResponsableId() { return responsableId; }
     public void setResponsableId(Integer responsableId) { this.responsableId = responsableId; }
 
+    /** Solo en la respuesta al reactivarlo: colaboradores que volvieron a los horarios en ese momento. */
+    @Transient
+    private Integer incorporadosAlHorario;
+
     public Boolean getActivo() { return activo; }
     public void setActivo(Boolean activo) { this.activo = activo; }
+
+    public Integer getIncorporadosAlHorario() { return incorporadosAlHorario; }
+    public void setIncorporadosAlHorario(Integer incorporadosAlHorario) { this.incorporadosAlHorario = incorporadosAlHorario; }
 }

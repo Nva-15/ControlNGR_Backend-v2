@@ -274,9 +274,15 @@ public class AdminService {
             }
             dep.setResponsableId(resp);
         }
+        boolean estabaInactivo = dep.getId() != null && !Boolean.TRUE.equals(dep.getActivo());
         if (d.get("activo") != null) dep.setActivo(bool(d, "activo"));
         requerido(dep.getNombre(), "El nombre es requerido");
-        return departamentoRepository.save(dep);
+        Departamento guardado = departamentoRepository.saveAndFlush(dep);
+        if (estabaInactivo && Boolean.TRUE.equals(guardado.getActivo())) {
+            // Al reactivarlo su personal vuelve de inmediato a la semana vigente y las futuras (sin esperar a las 00:20)
+            guardado.setIncorporadosAlHorario(horarioSemanalService.incorporarDepartamento(guardado.getId()));
+        }
+        return guardado;
     }
 
     // ==================== ROLES Y APROBACIONES ====================

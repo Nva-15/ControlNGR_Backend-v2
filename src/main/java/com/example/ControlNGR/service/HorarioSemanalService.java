@@ -251,6 +251,20 @@ public class HorarioSemanalService {
         return incorporar(List.of(empleado), LocalDate.now());
     }
 
+    /** Al reactivar un departamento: su personal con horario vuelve desde hoy a la semana vigente y las futuras.
+     *  Devuelve cuántos colaboradores se agregaron. */
+    @Transactional
+    public int incorporarDepartamento(Integer departamentoId) {
+        List<Empleado> personal = empleadoRepository.findEmpleadosConHorario().stream()
+                .filter(e -> departamentoId.equals(e.getDepartamentoId())).toList();
+        if (personal.isEmpty()) return 0;
+        Set<Integer> agregados = new HashSet<>();
+        int dias = incorporar(personal, LocalDate.now(), agregados);
+        logger.info("Departamento {} reactivado: {} colaborador(es) y {} día(s) agregados a los horarios",
+                departamentoId, agregados.size(), dias);
+        return agregados.size();
+    }
+
     /** Agrega a todo el personal activo con horario que falte en la semana vigente y las futuras. */
     @Transactional
     public int incorporarFaltantes() {
@@ -258,6 +272,11 @@ public class HorarioSemanalService {
     }
 
     int incorporar(List<Empleado> empleados, LocalDate hoy) {
+        return incorporar(empleados, hoy, new HashSet<>());
+    }
+
+    /** Igual que incorporar; deja en {@code agregados} a quienes se sumó al menos un día. */
+    int incorporar(List<Empleado> empleados, LocalDate hoy, Set<Integer> agregados) {
         int total = 0;
         for (HorarioSemanal semana : horarioSemanalRepository.findNoTerminadasDesde(hoy)) {
             LocalDate desde = semana.getFechaInicio().isAfter(hoy) ? semana.getFechaInicio() : hoy;
@@ -276,6 +295,7 @@ public class HorarioSemanalService {
                     total++;
                 }
             }
+            agregados.addAll(incorporados);
             if (!incorporados.isEmpty()) {
                 // Solicitudes aprobadas que ya tuvieran en esas fechas (p. ej. al reactivar a alguien)
                 for (Solicitud solicitud : solicitudRepository.findSolicitudesAprobadasEnRango(desde, semana.getFechaFin())) {

@@ -74,7 +74,18 @@ public class EmpleadoController {
         boolean todos = Boolean.TRUE.equals(incluirInactivos);
         return ResponseEntity.ok(departamentoRepository.findAllByOrderByNombreAsc().stream()
                 .filter(d -> todos || Boolean.TRUE.equals(d.getActivo()))
-                .map(d -> Map.of("id", d.getId(), "nombre", d.getNombre(), "activo", Boolean.TRUE.equals(d.getActivo())))
+                .map(d -> {
+                    // Incluye cómo se dibuja en el organigrama (lo ve todo el personal)
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", d.getId());
+                    m.put("nombre", d.getNombre());
+                    m.put("activo", Boolean.TRUE.equals(d.getActivo()));
+                    m.put("organigramaFila", d.getOrganigramaFila());
+                    m.put("organigramaOrden", d.getOrganigramaOrden());
+                    m.put("organigramaColor", d.getOrganigramaColor());
+                    m.put("organigramaIcono", d.getOrganigramaIcono());
+                    return m;
+                })
                 .toList());
     }
 

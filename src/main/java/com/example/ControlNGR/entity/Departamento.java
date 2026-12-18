@@ -33,6 +33,34 @@ public class Departamento {
     public Integer getResponsableId() { return responsableId; }
     public void setResponsableId(Integer responsableId) { this.responsableId = responsableId; }
 
+    /** Fila del organigrama: PRINCIPAL (arriba, bajo la jefatura) o SECUNDARIA. */
+    @Column(name = "organigrama_fila", nullable = false, length = 10)
+    private String organigramaFila = "SECUNDARIA";
+
+    /** Posición dentro de su fila (menor primero). */
+    @Column(name = "organigrama_orden", nullable = false)
+    private Integer organigramaOrden = 0;
+
+    /** Color #rrggbb de su tarjeta; vacío = automático. */
+    @Column(name = "organigrama_color", length = 7)
+    private String organigramaColor;
+
+    /** Ícono de Bootstrap Icons (bi-...); vacío = edificio. */
+    @Column(name = "organigrama_icono", length = 40)
+    private String organigramaIcono;
+
+    public String getOrganigramaFila() { return organigramaFila; }
+    public void setOrganigramaFila(String organigramaFila) { this.organigramaFila = organigramaFila; }
+
+    public Integer getOrganigramaOrden() { return organigramaOrden; }
+    public void setOrganigramaOrden(Integer organigramaOrden) { this.organigramaOrden = organigramaOrden; }
+
+    public String getOrganigramaColor() { return organigramaColor; }
+    public void setOrganigramaColor(String organigramaColor) { this.organigramaColor = organigramaColor; }
+
+    public String getOrganigramaIcono() { return organigramaIcono; }
+    public void setOrganigramaIcono(String organigramaIcono) { this.organigramaIcono = organigramaIcono; }
+
     /** Solo en la respuesta al reactivarlo: colaboradores que volvieron a los horarios en ese momento. */
     @Transient
     private Integer incorporadosAlHorario;

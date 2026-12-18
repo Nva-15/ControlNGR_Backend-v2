@@ -282,6 +282,7 @@ public class AdminService {
             }
             dep.setResponsableId(resp);
         }
+        aplicarOrganigrama(dep, d);
         boolean estabaInactivo = dep.getId() != null && !Boolean.TRUE.equals(dep.getActivo());
         if (d.get("activo") != null) dep.setActivo(bool(d, "activo"));
         requerido(dep.getNombre(), "El nombre es requerido");
@@ -293,6 +294,42 @@ public class AdminService {
             guardado.setVacacionesAbonadas(vacacionesService.procesarAniversariosDepartamento(guardado.getId(), LocalDate.now()));
         }
         return guardado;
+    }
+
+    /** Fila, orden, color e ícono del departamento en el organigrama. Uno nuevo va al final de la fila secundaria. */
+    private void aplicarOrganigrama(Departamento dep, Map<String, Object> d) {
+        if (d.containsKey("organigramaFila")) {
+            String fila = texto(d, "organigramaFila");
+            fila = fila == null ? "SECUNDARIA" : fila.trim().toUpperCase();
+            if (!fila.equals("PRINCIPAL") && !fila.equals("SECUNDARIA")) {
+                throw new IllegalArgumentException("La fila del organigrama debe ser principal o secundaria");
+            }
+            dep.setOrganigramaFila(fila);
+        }
+        Integer orden = entero(d, "organigramaOrden");
+        if (orden != null) {
+            if (orden < 1 || orden > 999) throw new IllegalArgumentException("El orden del organigrama va de 1 a 999");
+            dep.setOrganigramaOrden(orden);
+        } else if (dep.getId() == null) {
+            dep.setOrganigramaOrden(departamentoRepository.findAll().stream()
+                    .mapToInt(x -> x.getOrganigramaOrden() == null ? 0 : x.getOrganigramaOrden()).max().orElse(0) + 1);
+        }
+        if (d.containsKey("organigramaColor")) {
+            String color = texto(d, "organigramaColor");
+            color = color == null || color.isBlank() ? null : color.trim().toLowerCase();
+            if (color != null && !color.matches("^#[0-9a-f]{6}$")) {
+                throw new IllegalArgumentException("El color del organigrama no es válido");
+            }
+            dep.setOrganigramaColor(color);
+        }
+        if (d.containsKey("organigramaIcono")) {
+            String icono = texto(d, "organigramaIcono");
+            icono = icono == null || icono.isBlank() ? null : icono.trim();
+            if (icono != null && !icono.matches("^bi-[a-z0-9-]{1,36}$")) {
+                throw new IllegalArgumentException("El ícono del organigrama no es válido");
+            }
+            dep.setOrganigramaIcono(icono);
+        }
     }
 
     // ==================== ROLES Y APROBACIONES ====================

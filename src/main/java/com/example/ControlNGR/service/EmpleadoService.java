@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.example.ControlNGR.dto.EmpleadoRequestDTO;
+import com.example.ControlNGR.entity.DocumentoIdentidad;
 import com.example.ControlNGR.entity.Empleado;
 import com.example.ControlNGR.entity.Saldo;
 import com.example.ControlNGR.entity.TipoSaldo;
@@ -60,6 +61,7 @@ public class EmpleadoService {
             Map<String, Object> perfil = new HashMap<>();
 
             perfil.put("id", empleado.getId());
+            perfil.put("tipoDocumento", empleado.getTipoDocumento());
             perfil.put("dni", empleado.getDni());
             perfil.put("nombre", empleado.getNombre());
             perfil.put("cargo", empleado.getCargo());
@@ -430,17 +432,20 @@ public class EmpleadoService {
 
     public Empleado crearEmpleado(EmpleadoRequestDTO datos) {
         if (datos.getDni() == null || datos.getDni().trim().isEmpty()) {
-            throw new RuntimeException("El DNI es requerido");
+            throw new RuntimeException("El número de documento es requerido");
         }
+        String tipoDocumento = DocumentoIdentidad.tipo(datos.getTipoDocumento());
+        String numeroDocumento = DocumentoIdentidad.numero(tipoDocumento, datos.getDni());
         if (datos.getNombre() == null || datos.getNombre().trim().isEmpty()) {
             throw new RuntimeException("El nombre es requerido");
         }
-        if (empleadoRepository.existsByDni(datos.getDni().trim())) {
-            throw new RuntimeException("Ya existe un empleado con ese DNI");
+        if (empleadoRepository.existsByDni(numeroDocumento)) {
+            throw new RuntimeException("Ya existe un empleado con ese número de documento");
         }
 
         Empleado empleado = new Empleado();
-        empleado.setDni(datos.getDni().trim());
+        empleado.setTipoDocumento(tipoDocumento);
+        empleado.setDni(numeroDocumento);
         empleado.setNombre(datos.getNombre().trim());
         empleado.setCargo(datos.getCargo());
         empleado.setNivel(datos.getNivel());
@@ -533,6 +538,7 @@ public class EmpleadoService {
                 .map(e -> {
                     Map<String, Object> datos = new HashMap<>();
                     datos.put("ID", e.getId());
+                    datos.put("Tipo_Documento", e.getTipoDocumento());
                     datos.put("DNI", e.getDni());
                     datos.put("Nombre", e.getNombre());
                     datos.put("Cargo", e.getCargo());

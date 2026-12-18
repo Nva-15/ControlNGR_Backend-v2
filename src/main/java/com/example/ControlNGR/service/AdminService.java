@@ -462,6 +462,7 @@ public class AdminService {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("empleadoId", e.getId());
         m.put("empleadoNombre", e.getNombre());
+        m.put("tipoDocumento", e.getTipoDocumento());
         m.put("dni", e.getDni());
         m.put("rol", e.getRol());
         m.put("departamento", e.getDepartamentoNombre());

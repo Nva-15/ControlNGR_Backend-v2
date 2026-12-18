@@ -8,6 +8,7 @@ import java.time.LocalDate;
  */
 public class EmpleadoRequestDTO {
     private Integer id;
+    private String tipoDocumento;
     private String dni;
     private String nombre;
     private String cargo;
@@ -30,6 +31,8 @@ public class EmpleadoRequestDTO {
     public void setId(Integer id) { this.id = id; }
     public String getDni() { return dni; }
     public void setDni(String dni) { this.dni = dni; }
+    public String getTipoDocumento() { return tipoDocumento; }
+    public void setTipoDocumento(String tipoDocumento) { this.tipoDocumento = tipoDocumento; }
     public String getNombre() { return nombre; }
     public void setNombre(String nombre) { this.nombre = nombre; }
     public String getCargo() { return cargo; }

@@ -17,6 +17,10 @@ public class Empleado {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
+    /** DNI o CE (ver {@link DocumentoIdentidad}). */
+    @Column(name = "tipo_documento", nullable = false, length = 3)
+    private String tipoDocumento = DocumentoIdentidad.DNI;
+
     @Column(name = "dni", nullable = false, length = 20, unique = true)
     private String dni;
 
@@ -125,6 +129,8 @@ public class Empleado {
 
     public String getDni() { return dni; }
     public void setDni(String dni) { this.dni = dni; }
+    public String getTipoDocumento() { return tipoDocumento; }
+    public void setTipoDocumento(String tipoDocumento) { this.tipoDocumento = tipoDocumento; }
 
     public String getNombre() { return nombre; }
     public void setNombre(String nombre) { this.nombre = nombre; }

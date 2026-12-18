@@ -83,6 +83,7 @@ public class AuthController {
         if (empleado != null) {
             Map<String, Object> empleadoData = new HashMap<>();
             empleadoData.put("id", empleado.getId());
+            empleadoData.put("tipoDocumento", empleado.getTipoDocumento());
             empleadoData.put("dni", empleado.getDni());
             empleadoData.put("nombre", empleado.getNombre());
             empleadoData.put("cargo", empleado.getCargo());

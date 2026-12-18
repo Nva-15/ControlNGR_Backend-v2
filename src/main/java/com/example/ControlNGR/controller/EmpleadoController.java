@@ -37,7 +37,7 @@ public class EmpleadoController {
     private final ObjectMapper objectMapper;
 
     /** Datos que solo ven el propio colaborador, quienes lo administran y el admin (Ley 29733). */
-    private static final Set<String> DATOS_RESERVADOS = Set.of("dni", "username", "usuarioActivo");
+    private static final Set<String> DATOS_RESERVADOS = Set.of("tipoDocumento", "dni", "username", "usuarioActivo");
 
     public EmpleadoController(EmpleadoService empleadoService, UsuarioActual usuarioActual,
                               DepartamentoRepository departamentoRepository,

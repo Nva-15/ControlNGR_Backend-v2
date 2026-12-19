@@ -34,6 +34,19 @@ public class TurnoCatalogoService {
     /** Crea o edita: valida horas y refrigerio como en un horario, y no permite turnos repetidos. */
     @Transactional
     public TurnoCatalogo guardar(Integer id, Map<String, Object> d) {
+        return guardar(id, d, false);
+    }
+
+    /**
+     * Desde el editor de horarios ("Otro turno"): agrega el turno al catálogo; si ya hay uno igual
+     * (mismas horas y funciones) lo devuelve en lugar de fallar. Nunca edita ni borra turnos existentes.
+     */
+    @Transactional
+    public TurnoCatalogo agregarDesdeEditor(Map<String, Object> d) {
+        return guardar(null, d, true);
+    }
+
+    private TurnoCatalogo guardar(Integer id, Map<String, Object> d, boolean devolverExistente) {
         TurnoCatalogo t = id == null ? new TurnoCatalogo()
                 : repository.findById(id).orElseThrow(() -> new IllegalArgumentException("Turno no encontrado"));
         String turno = "tarde".equalsIgnoreCase(texto(d, "turno")) ? "tarde" : "manana";
@@ -47,10 +60,12 @@ public class TurnoCatalogoService {
             throw new IllegalArgumentException(e.getMessage().replace(" (turno)", ""));
         }
         String funciones = funcionTurnoService.normalizar(dia.funciones(), t.getFunciones());
-        boolean repetido = listar().stream().anyMatch(o -> !Objects.equals(o.getId(), t.getId())
+        TurnoCatalogo repetido = listar().stream().filter(o -> !Objects.equals(o.getId(), t.getId())
                 && o.getTurno().equals(turno) && o.getHoraEntrada().equals(dia.horaEntrada())
-                && o.getHoraSalida().equals(dia.horaSalida()) && Objects.equals(o.getFunciones(), funciones));
-        if (repetido) {
+                && o.getHoraSalida().equals(dia.horaSalida()) && Objects.equals(o.getFunciones(), funciones))
+                .findFirst().orElse(null);
+        if (repetido != null) {
+            if (devolverExistente) return repetido;
             throw new IllegalArgumentException("Ese turno ya está en el catálogo (mismas horas y funciones)");
         }
         String nombre = texto(d, "nombre");

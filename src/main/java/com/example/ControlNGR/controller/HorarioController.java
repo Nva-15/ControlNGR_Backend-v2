@@ -57,6 +57,12 @@ public class HorarioController {
         return ResponseEntity.ok(turnoCatalogoService.listar());
     }
 
+    /** "Otro turno" del editor: lo agrega al catálogo (o devuelve el igual que ya exista). Gestión y admin. */
+    @PostMapping("/turnos-catalogo")
+    public ResponseEntity<?> agregarTurnoCatalogo(@RequestBody Map<String, Object> body) {
+        return ResponseEntity.ok(turnoCatalogoService.agregarDesdeEditor(body));
+    }
+
     /** Horario base. Body: { dias: [{ clave: "lunes", tipoDia: "normal" | "descanso", turno, horaEntrada, horaSalida, horaAlmuerzoInicio, horaAlmuerzoFin, funciones: ["SP"] }, ...] } */
     @PutMapping("/empleado/{empleadoId}/base")
     public ResponseEntity<?> guardarHorarioBase(@PathVariable("empleadoId") Integer empleadoId,

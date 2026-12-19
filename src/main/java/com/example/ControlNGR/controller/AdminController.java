@@ -29,12 +29,13 @@ public class AdminController {
     private final UsuarioActual usuarioActual;
     private final RedService redService;
     private final FuncionTurnoService funcionTurnoService;
+    private final TurnoCatalogoService turnoCatalogoService;
     private final ResumenAsistenciaService resumenAsistenciaService;
     private final AlertaAsistenciaService alertaAsistenciaService;
 
     public AdminController(AdminService adminService, ParametroService parametroService, SaldoService saldoService,
                            FeriadoLaboradoService feriadoLaboradoService, VacacionesService vacacionesService,
-                           UsuarioActual usuarioActual, RedService redService, FuncionTurnoService funcionTurnoService,
+                           UsuarioActual usuarioActual, RedService redService, FuncionTurnoService funcionTurnoService, TurnoCatalogoService turnoCatalogoService,
                            ResumenAsistenciaService resumenAsistenciaService, AlertaAsistenciaService alertaAsistenciaService) {
         this.adminService = adminService;
         this.parametroService = parametroService;
@@ -44,6 +45,7 @@ public class AdminController {
         this.usuarioActual = usuarioActual;
         this.redService = redService;
         this.funcionTurnoService = funcionTurnoService;
+        this.turnoCatalogoService = turnoCatalogoService;
         this.resumenAsistenciaService = resumenAsistenciaService;
         this.alertaAsistenciaService = alertaAsistenciaService;
     }
@@ -243,6 +245,28 @@ public class AdminController {
     @PutMapping("/funciones-turno/{id}")
     public ResponseEntity<?> actualizarFuncionTurno(@PathVariable("id") Integer id, @RequestBody Map<String, Object> body) {
         return ResponseEntity.ok(funcionTurnoService.guardar(id, body));
+    }
+
+    // ---------- Catálogo de turnos ----------
+    @GetMapping("/turnos-catalogo")
+    public ResponseEntity<?> turnosCatalogo() {
+        return ResponseEntity.ok(turnoCatalogoService.listar());
+    }
+
+    @PostMapping("/turnos-catalogo")
+    public ResponseEntity<?> crearTurnoCatalogo(@RequestBody Map<String, Object> body) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(turnoCatalogoService.guardar(null, body));
+    }
+
+    @PutMapping("/turnos-catalogo/{id}")
+    public ResponseEntity<?> actualizarTurnoCatalogo(@PathVariable("id") Integer id, @RequestBody Map<String, Object> body) {
+        return ResponseEntity.ok(turnoCatalogoService.guardar(id, body));
+    }
+
+    @DeleteMapping("/turnos-catalogo/{id}")
+    public ResponseEntity<?> eliminarTurnoCatalogo(@PathVariable("id") Integer id) {
+        turnoCatalogoService.eliminar(id);
+        return ResponseEntity.ok(Map.of("success", true, "message", "Turno eliminado del catálogo"));
     }
 
     // ---------- Usuarios ----------

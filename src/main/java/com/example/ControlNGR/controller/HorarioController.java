@@ -9,6 +9,7 @@ import com.example.ControlNGR.dto.HorarioResponseDTO;
 import com.example.ControlNGR.dto.HorarioSemanalDTO;
 import com.example.ControlNGR.dto.TurnoSemanaDTO;
 import com.example.ControlNGR.service.FuncionTurnoService;
+import com.example.ControlNGR.service.TurnoCatalogoService;
 import com.example.ControlNGR.service.HorarioService;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +23,9 @@ public class HorarioController {
 
     @Autowired
     private FuncionTurnoService funcionTurnoService;
+
+    @Autowired
+    private TurnoCatalogoService turnoCatalogoService;
 
     @GetMapping
     public ResponseEntity<List<HorarioResponseDTO>> obtenerTodos() {
@@ -45,6 +49,12 @@ public class HorarioController {
     @GetMapping("/funciones-turno")
     public ResponseEntity<?> funcionesTurno() {
         return ResponseEntity.ok(funcionTurnoService.listar());
+    }
+
+    /** Catálogo de turnos que ofrece el editor de horarios (se administra en el panel admin). */
+    @GetMapping("/turnos-catalogo")
+    public ResponseEntity<?> turnosCatalogo() {
+        return ResponseEntity.ok(turnoCatalogoService.listar());
     }
 
     /** Horario base. Body: { dias: [{ clave: "lunes", tipoDia: "normal" | "descanso", turno, horaEntrada, horaSalida, horaAlmuerzoInicio, horaAlmuerzoFin, funciones: ["SP"] }, ...] } */

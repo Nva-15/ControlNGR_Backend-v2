@@ -108,7 +108,13 @@ public class EmpleadoController {
      * del directorio (nombre, cargo, area, foto, cumpleaños).
      */
     private Object vista(Empleado empleado, Usuario lector) {
-        if (Roles.esAdmin(lector.getRol()) || alcanceService.gestiona(lector, empleado.getRol())) {
+        return vista(empleado, lector, alcanceService.rolesQueGestiona(lector));
+    }
+
+    /** gestionados: roles que gestiona el lector, calculados una sola vez por pedido en las listas. */
+    private Object vista(Empleado empleado, Usuario lector, Set<String> gestionados) {
+        String rol = empleado.getRol();
+        if (Roles.esAdmin(lector.getRol()) || (rol != null && gestionados.contains(rol.toLowerCase()))) {
             // Quien lo administra ve además su acceso: último ingreso y si debe cambiar la contraseña
             Map<String, Object> m = objectMapper.convertValue(empleado, new TypeReference<LinkedHashMap<String, Object>>() {});
             m.put("ultimoAcceso", empleado.getUltimoAcceso());
@@ -125,7 +131,8 @@ public class EmpleadoController {
 
     private List<Object> vistas(List<Empleado> empleados) {
         Usuario lector = usuarioActual.requerido();
-        return empleados.stream().map(e -> vista(e, lector)).toList();
+        Set<String> gestionados = alcanceService.rolesQueGestiona(lector);
+        return empleados.stream().map(e -> vista(e, lector, gestionados)).toList();
     }
 
     /** Obtiene todos los empleados. */
@@ -152,8 +159,9 @@ public class EmpleadoController {
                 Pagina.pedido(pagina, tamano, Boolean.TRUE.equals(exportar)));
         boolean verRostro = Roles.esAdmin(lector.getRol()) || Roles.esGestion(lector.getRol());
         Set<Integer> conRostro = verRostro ? empleadoService.conRostroEntre(page.getContent()) : Set.of();
+        Set<String> gestionados = alcanceService.rolesQueGestiona(lector);
         List<Object> contenido = page.getContent().stream().map(e -> {
-            Object v = vista(e, lector);
+            Object v = vista(e, lector, gestionados);
             if (!verRostro) return v;
             @SuppressWarnings("unchecked")
             Map<String, Object> m = v instanceof Map<?, ?> mapa ? new LinkedHashMap<>((Map<String, Object>) mapa)

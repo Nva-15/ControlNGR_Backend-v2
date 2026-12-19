@@ -14,6 +14,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -53,6 +54,9 @@ public class HorarioSemanalService {
 
     @Autowired
     private org.springframework.context.ApplicationEventPublisher eventos;
+
+    @Autowired
+    private com.example.ControlNGR.security.UsuarioActual usuarioActual;
 
     private static final DateTimeFormatter DDMM = DateTimeFormatter.ofPattern("dd/MM");
 
@@ -489,9 +493,17 @@ public class HorarioSemanalService {
     @Transactional(readOnly = true)
     public HorarioSemanalDTO obtenerMiHorarioVigente(Integer empleadoId) {
         LocalDate hoy = LocalDate.now();
-        Optional<HorarioSemanal> semanaOpt = horarioSemanalRepository.findActivoByFechaContenida(hoy);
+        Optional<HorarioSemanal> semanaOpt = horarioSemanalRepository.findByFechaContenida(hoy);
 
         if (!semanaOpt.isPresent()) {
+            return null;
+        }
+
+        // Solo los días ya publicados de la persona
+        List<HorarioSemanalDetalle> detalles = detalleRepository
+                .findByHorarioSemanalIdAndEmpleadoId(semanaOpt.get().getId(), empleadoId)
+                .stream().filter(d -> Boolean.TRUE.equals(d.getPublicado())).toList();
+        if (detalles.isEmpty()) {
             return null;
         }
 
@@ -500,9 +512,6 @@ public class HorarioSemanalService {
 
         HorarioSemanalDTO dto = new HorarioSemanalDTO(
                 empleado.getId(), empleado.getNombre(), empleado.getRol(), empleado.getCargo());
-
-        List<HorarioSemanalDetalle> detalles = detalleRepository
-                .findByHorarioSemanalIdAndEmpleadoId(semanaOpt.get().getId(), empleadoId);
 
         Map<String, HorarioSemanalDTO.HorarioDiaDTO> horariosSemana = new java.util.HashMap<>();
         for (String dia : java.util.Arrays.asList("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")) {
@@ -880,9 +889,22 @@ public class HorarioSemanalService {
         }
 
         String anterior = semana.getEstado();
-        if ("activo".equalsIgnoreCase(nuevoEstado) && !"activo".equals(anterior)) {
-            validarDescansosParaPublicar(semana);
-            validarHorasParaPublicar(semana);
+        List<HorarioSemanalDetalle> filas = detalleRepository.findByHorarioSemanalId(semana.getId());
+        if ("activo".equalsIgnoreCase(nuevoEstado)) {
+            if (!"activo".equals(anterior)) {
+                validarDescansosParaPublicar(semana);
+                validarHorasParaPublicar(semana);
+            }
+            // Publicar toda la semana: se publican todas las filas que faltaban
+            Usuario quien = usuarioActual.obtener().orElse(null);
+            LocalDateTime ahora = LocalDateTime.now();
+            List<HorarioSemanalDetalle> nuevas = filas.stream().filter(d -> !Boolean.TRUE.equals(d.getPublicado())).toList();
+            nuevas.forEach(d -> d.publicar(quien, ahora));
+            if (!nuevas.isEmpty()) detalleRepository.saveAll(nuevas);
+        } else if ("borrador".equalsIgnoreCase(nuevoEstado)) {
+            List<HorarioSemanalDetalle> publicadas = filas.stream().filter(d -> Boolean.TRUE.equals(d.getPublicado())).toList();
+            publicadas.forEach(HorarioSemanalDetalle::despublicar);
+            if (!publicadas.isEmpty()) detalleRepository.saveAll(publicadas);
         }
         semana.setEstado(nuevoEstado.toLowerCase());
         horarioSemanalRepository.save(semana);
@@ -892,6 +914,16 @@ public class HorarioSemanalService {
                     semana.getFechaInicio(), semana.getFechaFin(), List.of()));
         }
         return construirResponseDTO(semana);
+    }
+
+    /**
+     * El estado de la semana se deriva de sus filas: "activo" si tiene al menos una publicada y "borrador" si no.
+     * Una semana histórica no cambia.
+     */
+    void actualizarEstadoDerivado(HorarioSemanal semana) {
+        if ("historico".equals(semana.getEstado())) return;
+        semana.setEstado(detalleRepository.countByHorarioSemanalIdAndPublicadoTrue(semana.getId()) > 0 ? "activo" : "borrador");
+        horarioSemanalRepository.save(semana);
     }
 
     @Transactional
@@ -946,12 +978,12 @@ public class HorarioSemanalService {
                 .map(Solicitud::getId).distinct().toList();
     }
 
-    /** True si todos los días de la solicitud están en semanas publicadas (activas). */
+    /** True si todos los días de la solicitud ya están publicados (fila por fila). */
     @Transactional(readOnly = true)
     public boolean todosLosDiasPublicados(Solicitud solicitud) {
         for (LocalDate f = solicitud.getFechaInicio(); !f.isAfter(solicitud.getFechaFin()); f = f.plusDays(1)) {
             Optional<HorarioSemanalDetalle> d = detalleRepository.findByEmpleadoIdAndFecha(solicitud.getEmpleado().getId(), f);
-            if (d.isEmpty() || !"activo".equals(d.get().getHorarioSemanal().getEstado())) return false;
+            if (d.isEmpty() || !Boolean.TRUE.equals(d.get().getPublicado())) return false;
         }
         return true;
     }

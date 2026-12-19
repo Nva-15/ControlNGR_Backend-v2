@@ -472,13 +472,14 @@ public class ReporteAsistenciaService {
 
     // ==================== AVISOS ====================
 
-    /** Semanas en borrador que tocan el período (o los próximos 7 días): sus turnos no cuentan hasta publicarlas. */
+    /** Semanas con turnos sin publicar que tocan el período (o los próximos 7 días): esos turnos no cuentan hasta publicarlos. */
     private List<Map<String, Object>> semanasBorrador(LocalDate desde, LocalDate hasta) {
         LocalDate limite = LocalDate.now().plusDays(7);
         MapSqlParameterSource p = new MapSqlParameterSource()
                 .addValue("desde", Date.valueOf(desde)).addValue("hasta", Date.valueOf(hasta.isAfter(limite) ? hasta : limite));
-        return jdbc.query("SELECT id, nombre, fecha_inicio, fecha_fin FROM horarios_semanales WHERE estado = 'borrador' "
-                + "AND fecha_fin >= :desde AND fecha_inicio <= :hasta ORDER BY fecha_inicio", p, (rs, i) -> {
+        return jdbc.query("SELECT s.id, s.nombre, s.fecha_inicio, s.fecha_fin FROM horarios_semanales s "
+                + "WHERE s.fecha_fin >= :desde AND s.fecha_inicio <= :hasta AND EXISTS (SELECT 1 FROM horarios_semanales_detalle d "
+                + "WHERE d.horario_semanal_id = s.id AND d.publicado = 0) ORDER BY s.fecha_inicio", p, (rs, i) -> {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", rs.getInt("id"));
             m.put("nombre", rs.getString("nombre"));

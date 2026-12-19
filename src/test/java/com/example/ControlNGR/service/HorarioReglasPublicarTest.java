@@ -47,6 +47,15 @@ class HorarioReglasPublicarTest {
         ReflectionTestUtils.setField(servicio, "eventos", mock(org.springframework.context.ApplicationEventPublisher.class));
         ReflectionTestUtils.setField(servicio, "diaFeriadoRepository", mock(com.example.ControlNGR.repository.DiaFeriadoRepository.class));
         ReflectionTestUtils.setField(servicio, "empleadoRepository", mock(com.example.ControlNGR.repository.EmpleadoRepository.class));
+        // Publica toda la semana el administrador
+        com.example.ControlNGR.security.UsuarioActual usuarioActual = mock(com.example.ControlNGR.security.UsuarioActual.class);
+        com.example.ControlNGR.entity.TipoUsuario tipo = new com.example.ControlNGR.entity.TipoUsuario();
+        tipo.setCodigo("admin");
+        com.example.ControlNGR.entity.Usuario admin = new com.example.ControlNGR.entity.Usuario();
+        admin.setTipoUsuario(tipo);
+        when(usuarioActual.obtener()).thenReturn(Optional.of(admin));
+        when(usuarioActual.requerido()).thenReturn(admin);
+        ReflectionTestUtils.setField(servicio, "usuarioActual", usuarioActual);
         semana = new HorarioSemanal(LUNES, LUNES.plusDays(6), null);
         semana.setId(5);
         semana.setEstado("borrador");

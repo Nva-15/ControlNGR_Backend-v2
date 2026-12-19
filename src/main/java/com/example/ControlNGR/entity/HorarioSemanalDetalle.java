@@ -2,6 +2,7 @@ package com.example.ControlNGR.entity;
 
 import jakarta.persistence.*;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.TextStyle;
 import java.util.Locale;
@@ -56,6 +57,48 @@ public class HorarioSemanalDetalle {
     @ManyToOne
     @JoinColumn(name = "solicitud_ref_id")
     private Solicitud solicitudRef;
+
+    /** Publicado: el personal lo ve y cuenta para asistencia y solicitudes. Se publica por fila (persona y día). */
+    @Column(name = "publicado", nullable = false)
+    private Boolean publicado = false;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "publicado_por_id")
+    private Usuario publicadoPor;
+
+    @Column(name = "publicado_en")
+    private LocalDateTime publicadoEn;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "modificado_por_id")
+    private Usuario modificadoPor;
+
+    @Column(name = "modificado_en")
+    private LocalDateTime modificadoEn;
+
+    public void publicar(Usuario por, LocalDateTime en) {
+        this.publicado = true;
+        this.publicadoPor = por;
+        this.publicadoEn = en;
+    }
+
+    public void despublicar() {
+        this.publicado = false;
+        this.publicadoPor = null;
+        this.publicadoEn = null;
+    }
+
+    /** Registro de quién cambió el día y cuándo. */
+    public void registrarCambio(Usuario por, LocalDateTime en) {
+        this.modificadoPor = por;
+        this.modificadoEn = en;
+    }
+
+    public Boolean getPublicado() { return publicado; }
+    public Usuario getPublicadoPor() { return publicadoPor; }
+    public LocalDateTime getPublicadoEn() { return publicadoEn; }
+    public Usuario getModificadoPor() { return modificadoPor; }
+    public LocalDateTime getModificadoEn() { return modificadoEn; }
 
     // Constructores
     public HorarioSemanalDetalle() {

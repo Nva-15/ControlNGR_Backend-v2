@@ -41,6 +41,10 @@ public class Empleado {
     @JoinColumn(name = "puesto_id")
     private Puesto puesto;
 
+    /** Arma el horario de los de su mismo rol, incluido el suyo (lo activa solo el administrador). */
+    @Column(name = "gestiona_propio_rol", nullable = false)
+    private Boolean gestionaPropioRol = false;
+
     @Column(name = "email", length = 100)
     private String email;
 
@@ -143,6 +147,9 @@ public class Empleado {
 
     public Departamento getDepartamento() { return departamento; }
     public void setDepartamento(Departamento departamento) { this.departamento = departamento; }
+
+    public Boolean getGestionaPropioRol() { return gestionaPropioRol; }
+    public void setGestionaPropioRol(Boolean gestionaPropioRol) { this.gestionaPropioRol = gestionaPropioRol; }
 
     public Puesto getPuesto() { return puesto; }
     public void setPuesto(Puesto puesto) { this.puesto = puesto; }

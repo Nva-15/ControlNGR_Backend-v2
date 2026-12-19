@@ -30,15 +30,13 @@ public interface HorarioSemanalDetalleRepository extends JpaRepository<HorarioSe
             @Param("empleadoId") Integer empleadoId,
             @Param("fecha") LocalDate fecha);
 
-    /** Días de semanas publicadas (activas o históricas, no borradores) en un rango: resumen de asistencia. */
-    @Query("SELECT d FROM HorarioSemanalDetalle d WHERE d.fecha BETWEEN :desde AND :hasta " +
-           "AND d.horarioSemanal.estado IN ('activo', 'historico')")
+    /** Días publicados (fila por fila) en un rango: resumen de asistencia. */
+    @Query("SELECT d FROM HorarioSemanalDetalle d WHERE d.fecha BETWEEN :desde AND :hasta AND d.publicado = true")
     List<HorarioSemanalDetalle> findPublicadosEntre(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
 
-    // Buscar horario activo de empleado en fecha específica
+    /** Día publicado de un empleado en una fecha (el que cuenta para marcar asistencia). */
     @Query("SELECT d FROM HorarioSemanalDetalle d " +
-           "WHERE d.empleado.id = :empleadoId AND d.fecha = :fecha " +
-           "AND d.horarioSemanal.estado = 'activo'")
+           "WHERE d.empleado.id = :empleadoId AND d.fecha = :fecha AND d.publicado = true")
     Optional<HorarioSemanalDetalle> findHorarioActivoEmpleadoEnFecha(
             @Param("empleadoId") Integer empleadoId,
             @Param("fecha") LocalDate fecha);
@@ -101,6 +99,9 @@ public interface HorarioSemanalDetalleRepository extends JpaRepository<HorarioSe
            "AND d.empleado.departamento.id = :departamentoId AND d.empleado.activo = true")
     List<HorarioSemanalDetalle> findConHorarioDeEquipoEnFecha(@Param("departamentoId") Integer departamentoId,
                                                               @Param("fecha") LocalDate fecha);
+
+    /** Filas publicadas de una semana. */
+    long countByHorarioSemanalIdAndPublicadoTrue(Integer semanaId);
 
     /** Días de una semana reservados o asignados por solicitudes, con un origen dado. */
     List<HorarioSemanalDetalle> findByHorarioSemanalIdAndOrigenTipoDia(Integer semanaId, String origenTipoDia);

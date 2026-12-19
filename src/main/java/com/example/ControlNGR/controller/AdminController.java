@@ -218,6 +218,19 @@ public class AdminController {
         return ResponseEntity.ok(Map.of("success", true, "message", "Excepción eliminada"));
     }
 
+    // ---------- Arman el horario de su propio rol ----------
+    @GetMapping("/propio-rol")
+    public ResponseEntity<?> propioRol() {
+        return ResponseEntity.ok(alcanceAdminService.propioRol());
+    }
+
+    @PutMapping("/propio-rol/{empleadoId}")
+    public ResponseEntity<?> marcarPropioRol(@PathVariable("empleadoId") Integer empleadoId,
+                                             @RequestBody Map<String, Object> body) {
+        alcanceAdminService.marcarPropioRol(empleadoId, Boolean.TRUE.equals(body.get("valor")));
+        return ResponseEntity.ok(alcanceAdminService.propioRol());
+    }
+
     private static Integer entero(Object valor) {
         if (valor instanceof Number n) return n.intValue();
         if (valor instanceof String s && !s.isBlank()) {

@@ -138,4 +138,25 @@ class AlcanceAdminServiceTest {
         when(empleados.findById(99)).thenReturn(Optional.empty());
         error("Empleado no encontrado", () -> servicio.crearExcepcion(99, 9, "GESTIONA", "QUITA"));
     }
+
+    @Test
+    void marcarPropioRolGuarda() {
+        Empleado e = empleado(30, 9);
+        servicio.marcarPropioRol(30, true);
+        assertTrue(Boolean.TRUE.equals(e.getGestionaPropioRol()));
+        verify(empleados).save(e);
+        servicio.marcarPropioRol(30, false);
+        assertFalse(Boolean.TRUE.equals(e.getGestionaPropioRol()));
+    }
+
+    @Test
+    void marcarPropioRolAdminFalla() {
+        empleado(31, 1);
+        error("Solo un empleado con rol puede armar el horario de su propio rol", () -> servicio.marcarPropioRol(31, true));
+        Empleado sinUsuario = new Empleado();
+        sinUsuario.setId(32);
+        when(empleados.findById(32)).thenReturn(Optional.of(sinUsuario));
+        error("Solo un empleado con rol puede armar el horario de su propio rol", () -> servicio.marcarPropioRol(32, true));
+        verify(empleados, never()).save(any());
+    }
 }

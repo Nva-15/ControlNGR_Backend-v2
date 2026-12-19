@@ -123,6 +123,34 @@ public class AlcanceAdminService {
         excepcionRepository.deleteById(id);
     }
 
+    // ---------- Arman el horario de su propio rol ----------
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> propioRol() {
+        return empleadoRepository.findByActivo(true).stream()
+                .filter(e -> Boolean.TRUE.equals(e.getGestionaPropioRol()))
+                .sorted(Comparator.comparing(Empleado::getNombre, Comparator.nullsLast(String::compareToIgnoreCase)))
+                .map(e -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("empleadoId", e.getId());
+                    m.put("nombre", e.getNombre());
+                    m.put("rol", e.getRol());
+                    return m;
+                }).toList();
+    }
+
+    @Transactional
+    public void marcarPropioRol(Integer empleadoId, boolean valor) {
+        Empleado empleado = empleadoId == null ? null : empleadoRepository.findById(empleadoId).orElse(null);
+        if (empleado == null) throw new IllegalArgumentException("Empleado no encontrado");
+        String rol = empleado.getRol();
+        if (rol == null || Roles.esAdmin(rol)) {
+            throw new IllegalArgumentException("Solo un empleado con rol puede armar el horario de su propio rol");
+        }
+        empleado.setGestionaPropioRol(valor);
+        empleadoRepository.save(empleado);
+    }
+
     // ---------- Validaciones ----------
 
     private void validarGestiona(String rolResponsable, String quien, TipoUsuario aCargo) {

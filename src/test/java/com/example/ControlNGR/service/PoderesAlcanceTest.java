@@ -118,7 +118,7 @@ class PoderesAlcanceTest {
         assertFalse(Roles.esJefatura("supervisor"));
         UsuarioActual actual = mock(UsuarioActual.class);
         when(actual.requerido()).thenReturn(usuario("gestor"));
-        Map<?, ?> body = (Map<?, ?>) new AlcanceController(alcance(), actual).mio().getBody();
+        Map<?, ?> body = (Map<?, ?>) new AlcanceController(alcance(), actual, mock(com.example.ControlNGR.repository.TipoUsuarioRepository.class)).mio().getBody();
         assertEquals(Boolean.TRUE, body.get("accesos"));
     }
 }

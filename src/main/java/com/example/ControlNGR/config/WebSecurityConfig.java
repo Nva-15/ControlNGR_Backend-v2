@@ -94,52 +94,52 @@ public class WebSecurityConfig {
 
                 // EMPLEADOS - ver: todos; crear/editar/eliminar: jefaturas, supervisores, gestor y admin
                 // (el controlador valida sobre que empleados puede actuar cada rol)
-                .requestMatchers(HttpMethod.GET, "/api/empleados/exportar").hasAnyRole(Roles.AUTH_GESTION_Y_ADMIN)
-                .requestMatchers(HttpMethod.GET, "/api/empleados/**").hasAnyRole(Roles.AUTH_PERSONAL_Y_ADMIN)
+                .requestMatchers(HttpMethod.GET, "/api/empleados/exportar").hasAnyAuthority(Roles.ACCESO_SUPERVISION, Roles.ROLE_ADMIN)
+                .requestMatchers(HttpMethod.GET, "/api/empleados/**").hasAnyAuthority(Roles.ACCESO_PERSONAL, Roles.ROLE_ADMIN)
                 .requestMatchers(HttpMethod.PUT, "/api/empleados/actualizar-perfil/**", "/api/empleados/actualizar-email/**")
-                    .hasAnyRole(Roles.AUTH_PERSONAL_Y_ADMIN)
-                .requestMatchers("/api/empleados/**").hasAnyRole(Roles.AUTH_GESTION_Y_ADMIN)
+                    .hasAnyAuthority(Roles.ACCESO_PERSONAL, Roles.ROLE_ADMIN)
+                .requestMatchers("/api/empleados/**").hasAnyAuthority(Roles.ACCESO_SUPERVISION, Roles.ROLE_ADMIN)
 
                 // HORARIOS - ver: todos; modificar: jefaturas, supervisores, gestor y admin
                 .requestMatchers(HttpMethod.GET, "/api/horarios/**", "/api/horarios-semanales/**")
-                    .hasAnyRole(Roles.AUTH_PERSONAL_Y_ADMIN)
-                .requestMatchers("/api/horarios/**", "/api/horarios-semanales/**").hasAnyRole(Roles.AUTH_GESTION_Y_ADMIN)
+                    .hasAnyAuthority(Roles.ACCESO_PERSONAL, Roles.ROLE_ADMIN)
+                .requestMatchers("/api/horarios/**", "/api/horarios-semanales/**").hasAnyAuthority(Roles.ACCESO_SUPERVISION, Roles.ROLE_ADMIN)
 
                 // Imagenes de perfil
-                .requestMatchers("/api/imagenes/**").hasAnyRole(Roles.AUTH_PERSONAL_Y_ADMIN)
+                .requestMatchers("/api/imagenes/**").hasAnyAuthority(Roles.ACCESO_PERSONAL, Roles.ROLE_ADMIN)
 
                 // Récord de asistencia propio (el servicio valida que el panel lo haya habilitado);
                 // dashboard y fichas: jefaturas (el servicio limita supervisores y gestores a su equipo)
-                .requestMatchers(HttpMethod.GET, "/api/reportes-asistencia/mi-record").hasAnyRole(Roles.AUTH_PERSONAL)
-                .requestMatchers("/api/reportes-asistencia/**").hasAnyRole(Roles.AUTH_GESTION)
+                .requestMatchers(HttpMethod.GET, "/api/reportes-asistencia/mi-record").hasAuthority(Roles.ACCESO_PERSONAL)
+                .requestMatchers("/api/reportes-asistencia/**").hasAuthority(Roles.ACCESO_SUPERVISION)
 
                 // Listados y reportes de todo el personal: solo quienes tienen personal a cargo
                 .requestMatchers(HttpMethod.GET, "/api/asistencia", "/api/asistencia/fecha/**", "/api/asistencia/rango",
                         "/api/asistencia/hoy", "/api/asistencia/reporte/rango",
                         "/api/solicitudes/todas", "/api/solicitudes/pendientes", "/api/solicitudes/historial",
                         "/api/solicitudes/exportar/**")
-                    .hasAnyRole(Roles.AUTH_GESTION)
-                .requestMatchers(HttpMethod.POST, "/api/asistencia/verificar-salidas").hasAnyRole(Roles.AUTH_GESTION)
+                    .hasAuthority(Roles.ACCESO_SUPERVISION)
+                .requestMatchers(HttpMethod.POST, "/api/asistencia/verificar-salidas").hasAuthority(Roles.ACCESO_SUPERVISION)
 
                 // Reconocimiento facial: el controlador valida sobre que empleado puede actuar cada rol
-                .requestMatchers("/api/face/**").hasAnyRole(Roles.AUTH_PERSONAL_Y_ADMIN)
+                .requestMatchers("/api/face/**").hasAnyAuthority(Roles.ACCESO_PERSONAL, Roles.ROLE_ADMIN)
 
                 // Asistencia, solicitudes, saldos y notificaciones: solo personal (el admin no marca ni solicita)
                 .requestMatchers("/api/asistencia/**", "/api/solicitudes/**", "/api/saldos/**", "/api/notificaciones/**")
-                    .hasAnyRole(Roles.AUTH_PERSONAL)
+                    .hasAuthority(Roles.ACCESO_PERSONAL)
 
                 // EVENTOS - ver, responder y comentar: todo el personal; crear/editar/eliminar y ver los
                 // resultados (respuestas de cada persona y estadísticas): gestion
                 .requestMatchers(HttpMethod.GET, "/api/eventos/*/estadisticas", "/api/eventos/*/respuestas")
-                    .hasAnyRole(Roles.AUTH_GESTION)
-                .requestMatchers(HttpMethod.GET, "/api/eventos/**").hasAnyRole(Roles.AUTH_PERSONAL)
+                    .hasAuthority(Roles.ACCESO_SUPERVISION)
+                .requestMatchers(HttpMethod.GET, "/api/eventos/**").hasAuthority(Roles.ACCESO_PERSONAL)
                 .requestMatchers(HttpMethod.POST, "/api/eventos/responder", "/api/eventos/*/comentarios")
-                    .hasAnyRole(Roles.AUTH_PERSONAL)
-                .requestMatchers("/api/eventos/**").hasAnyRole(Roles.AUTH_GESTION)
+                    .hasAuthority(Roles.ACCESO_PERSONAL)
+                .requestMatchers("/api/eventos/**").hasAuthority(Roles.ACCESO_SUPERVISION)
 
                 // + HERRAMIENTAS - ver: todo el personal y admin; crear/editar/eliminar: gestion y admin
-                .requestMatchers(HttpMethod.GET, "/api/herramientas/**").hasAnyRole(Roles.AUTH_PERSONAL_Y_ADMIN)
-                .requestMatchers("/api/herramientas/**").hasAnyRole(Roles.AUTH_GESTION_Y_ADMIN)
+                .requestMatchers(HttpMethod.GET, "/api/herramientas/**").hasAnyAuthority(Roles.ACCESO_PERSONAL, Roles.ROLE_ADMIN)
+                .requestMatchers("/api/herramientas/**").hasAnyAuthority(Roles.ACCESO_SUPERVISION, Roles.ROLE_ADMIN)
 
                 // El resto requiere autenticación
                 .anyRequest().authenticated()

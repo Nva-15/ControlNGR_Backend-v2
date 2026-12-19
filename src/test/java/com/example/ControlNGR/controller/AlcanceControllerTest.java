@@ -38,7 +38,7 @@ class AlcanceControllerTest {
         Usuario u = usuario("supervisor");
         when(actual.requerido()).thenReturn(u);
         when(alcance.rolesQueGestiona(u)).thenReturn(Set.of("tecnico", "noc"));
-        ResponseEntity<?> r = new AlcanceController(alcance, actual).mio();
+        ResponseEntity<?> r = new AlcanceController(alcance, actual, mock(com.example.ControlNGR.repository.TipoUsuarioRepository.class)).mio();
         assertEquals(200, r.getStatusCode().value());
         assertEquals(List.of("noc", "tecnico"), gestiona(r));
     }
@@ -50,11 +50,27 @@ class AlcanceControllerTest {
         Usuario u = usuario("admin");
         when(actual.requerido()).thenReturn(u);
         when(alcance.rolesQueGestiona(u)).thenReturn(Set.of("director"));
-        assertEquals(200, new AlcanceController(alcance, actual).mio().getStatusCode().value());
+        assertEquals(200, new AlcanceController(alcance, actual, mock(com.example.ControlNGR.repository.TipoUsuarioRepository.class)).mio().getStatusCode().value());
     }
 
     @Test
     void condicionAlcanceVacioNoDevuelveNada() {
         assertEquals(" AND 1=0", ReporteAsistenciaService.condicionAlcance(Set.of(), new MapSqlParameterSource()));
+    }
+
+    @Test
+    void rolesDevuelveTipoAcceso() {
+        var repo = mock(com.example.ControlNGR.repository.TipoUsuarioRepository.class);
+        TipoUsuario admin = new TipoUsuario(); admin.setCodigo("admin"); admin.setNombre("Admin"); admin.setEsSistema(true);
+        TipoUsuario sup = new TipoUsuario(); sup.setCodigo("supervisor"); sup.setNombre("Supervisor"); sup.setNivelJerarquia(60);
+        sup.setTipoAcceso(com.example.ControlNGR.security.TipoAcceso.SUPERVISION);
+        when(repo.findAllByOrderByNivelJerarquiaDesc()).thenReturn(List.of(admin, sup));
+        ResponseEntity<?> r = new AlcanceController(mock(AlcanceService.class), mock(UsuarioActual.class), repo).roles();
+        List<?> lista = (List<?>) r.getBody();
+        assertEquals(1, lista.size());
+        Map<?, ?> m = (Map<?, ?>) lista.get(0);
+        assertEquals("supervisor", m.get("codigo"));
+        assertEquals("SUPERVISION", m.get("tipoAcceso"));
+        assertEquals(60, m.get("nivel"));
     }
 }

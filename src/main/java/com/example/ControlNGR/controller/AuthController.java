@@ -83,6 +83,7 @@ public class AuthController {
         usuarioData.put("username", usuario.getUsername());
         usuarioData.put("rol", usuario.getRol());
         usuarioData.put("rolNombre", usuario.getTipoUsuario().getNombre());
+        usuarioData.put("tipoAcceso", tipoAcceso(usuario));
         usuarioData.put("esAdmin", Roles.esAdmin(usuario.getRol()));
         usuarioData.put("debeCambiarPassword", usuario.getDebeCambiarPassword());
         response.put("usuario", usuarioData);
@@ -191,7 +192,15 @@ public class AuthController {
             "valid", true,
             "username", usuario.getUsername(),
             "rol", usuario.getRol(),
+            "rolNombre", usuario.getTipoUsuario().getNombre(),
+            "tipoAcceso", tipoAcceso(usuario),
             "debeCambiarPassword", usuario.getDebeCambiarPassword()
         ));
+    }
+
+    /** Tipo de acceso del usuario para el frontend ("ADMIN" para el administrador). */
+    private static String tipoAcceso(Usuario usuario) {
+        if (Roles.esAdmin(usuario.getRol())) return "ADMIN";
+        return com.example.ControlNGR.security.TiposAcceso.de(usuario.getRol()).name();
     }
 }

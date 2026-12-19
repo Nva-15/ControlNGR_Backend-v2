@@ -65,7 +65,8 @@ public class JWTFilter extends OncePerRequestFilter {
 
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                             usuario.getUsername(), null,
-                            List.of(new SimpleGrantedAuthority("ROLE_" + usuario.getRol().toUpperCase())));
+                            com.example.ControlNGR.security.Roles.autoridades(usuario.getRol()).stream()
+                                    .map(SimpleGrantedAuthority::new).toList());
                     authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                     SecurityContextHolder.getContext().setAuthentication(authToken);
                 }

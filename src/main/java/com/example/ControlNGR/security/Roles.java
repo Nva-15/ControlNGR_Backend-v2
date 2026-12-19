@@ -1,10 +1,9 @@
 package com.example.ControlNGR.security;
 
-import java.util.List;
 import java.util.Set;
 
 /**
- * Codigos de rol (tabla tipos_usuario) y agrupaciones usadas en permisos.
+ * Codigos de rol (tabla tipos_usuario) y permisos por tipo de acceso (ver TiposAcceso).
  * Quien aprueba a quien NO esta aqui: se configura en la tabla reglas_aprobacion.
  */
 public final class Roles {
@@ -21,27 +20,12 @@ public final class Roles {
     public static final String BO = "bo";
     public static final String ASISTENTE = "asistente";
 
-    /** Alta direccion: ve a toda la empresa (reportes, saldos, solicitudes). */
-    public static final Set<String> GERENCIA = Set.of(DIRECTOR, GERENTE);
-
-    /** Jefaturas que administran accesos (usuario y contraseña), siempre dentro de su linea. */
-    public static final Set<String> JEFATURAS = Set.of(DIRECTOR, GERENTE, JEFE, GESTOR);
-
-    /** Personal operativo a cargo de los supervisores. */
-    public static final Set<String> OPERATIVOS = Set.of(TECNICO, HD, NOC, BO);
-
-    /** Roles con personal a cargo (gestionan horarios, eventos, empleados). */
-    public static final Set<String> GESTION = Set.of(DIRECTOR, GERENTE, JEFE, SUPERVISOR, GESTOR);
-
-    /** Todos los roles de personal (todos menos admin). */
-    public static final List<String> PERSONAL = List.of(
-            DIRECTOR, GERENTE, JEFE, SUPERVISOR, GESTOR, TECNICO, HD, NOC, BO, ASISTENTE);
-
-    // Autoridades de Spring Security (ROLE_ + codigo en mayusculas)
-    public static final String[] AUTH_PERSONAL = PERSONAL.stream().map(String::toUpperCase).toArray(String[]::new);
-    public static final String[] AUTH_PERSONAL_Y_ADMIN = concat(AUTH_PERSONAL, "ADMIN");
-    public static final String[] AUTH_GESTION = {"DIRECTOR", "GERENTE", "JEFE", "SUPERVISOR", "GESTOR"};
-    public static final String[] AUTH_GESTION_Y_ADMIN = concat(AUTH_GESTION, "ADMIN");
+    // Autoridades de Spring Security por tipo de acceso (acumulativas)
+    public static final String ACCESO_PERSONAL = "ACCESO_PERSONAL";
+    public static final String ACCESO_SUPERVISION = "ACCESO_SUPERVISION";
+    public static final String ACCESO_JEFATURA = "ACCESO_JEFATURA";
+    public static final String ACCESO_GERENCIA = "ACCESO_GERENCIA";
+    public static final String ROLE_ADMIN = "ROLE_ADMIN";
 
     private Roles() {}
 
@@ -64,14 +48,21 @@ public final class Roles {
         return !esAdmin(rol) && rol != null && TiposAcceso.de(rol).esGestion();
     }
 
+    /** Autoridades del usuario: ROLE_<CODIGO> más las de su tipo de acceso y las de los tipos inferiores. */
+    public static java.util.List<String> autoridades(String rol) {
+        if (rol == null) return java.util.List.of();
+        if (esAdmin(rol)) return java.util.List.of(ROLE_ADMIN);
+        TipoAcceso t = TiposAcceso.de(rol);
+        java.util.List<String> a = new java.util.ArrayList<>(java.util.List.of("ROLE_" + rol.toUpperCase(), ACCESO_PERSONAL));
+        if (t.esGestion()) a.add(ACCESO_SUPERVISION);
+        if (t.esJefatura()) a.add(ACCESO_JEFATURA);
+        if (t.esGerencia()) a.add(ACCESO_GERENCIA);
+        return java.util.List.copyOf(a);
+    }
+
     /** Todos los roles de personal (todos menos admin), según el registro de tipos de acceso. */
     public static Set<String> personal() {
         return TiposAcceso.codigosPersonal();
     }
 
-    private static String[] concat(String[] base, String extra) {
-        String[] r = java.util.Arrays.copyOf(base, base.length + 1);
-        r[base.length] = extra;
-        return r;
-    }
 }

@@ -56,6 +56,10 @@ class HorarioSemanalPersonalTest {
         ReflectionTestUtils.setField(servicio, "empleadoRepository", empleadoRepo);
         ReflectionTestUtils.setField(servicio, "solicitudRepository", solicitudRepo);
         ReflectionTestUtils.setField(servicio, "diaFeriadoRepository", mock(com.example.ControlNGR.repository.DiaFeriadoRepository.class));
+        // Proceso interno (sin usuario): ve a todos
+        com.example.ControlNGR.security.UsuarioActual usuarioActual = mock(com.example.ControlNGR.security.UsuarioActual.class);
+        when(usuarioActual.obtener()).thenReturn(Optional.empty());
+        ReflectionTestUtils.setField(servicio, "usuarioActual", usuarioActual);
         eventos = mock(org.springframework.context.ApplicationEventPublisher.class);
         ReflectionTestUtils.setField(servicio, "eventos", eventos);
 

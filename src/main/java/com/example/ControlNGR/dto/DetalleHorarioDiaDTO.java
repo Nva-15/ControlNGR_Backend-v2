@@ -24,6 +24,10 @@ public class DetalleHorarioDiaDTO {
     private String origenTipoDia;
     private Integer solicitudId;
     private boolean esHoy;
+    /** El día ya está publicado (el personal lo ve y cuenta para la asistencia). */
+    private Boolean publicado;
+    public Boolean getPublicado() { return publicado; }
+    public void setPublicado(Boolean publicado) { this.publicado = publicado; }
 
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
 
@@ -31,6 +35,7 @@ public class DetalleHorarioDiaDTO {
     public DetalleHorarioDiaDTO() {}
 
     public DetalleHorarioDiaDTO(HorarioSemanalDetalle detalle) {
+        this.publicado = Boolean.TRUE.equals(detalle.getPublicado());
         this.id = detalle.getId();
         this.fecha = detalle.getFecha();
         this.diaSemana = detalle.getDiaSemana();

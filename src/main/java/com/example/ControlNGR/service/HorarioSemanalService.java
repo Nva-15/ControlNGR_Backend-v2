@@ -1178,6 +1178,9 @@ public class HorarioSemanalService {
         Map<Integer, List<HorarioSemanalDetalle>> porEmpleado = detalles.stream()
                 .collect(Collectors.groupingBy(d -> d.getEmpleado().getId()));
 
+        // Lo que ve quien consulta: su gente (también en borrador), su propia fila y los roles que ve (publicados)
+        VistaHorario vista = vista();
+        int porPublicar = 0;
         for (Map.Entry<Integer, List<HorarioSemanalDetalle>> entry : porEmpleado.entrySet()) {
             List<HorarioSemanalDetalle> detallesEmpleado = entry.getValue();
             if (detallesEmpleado.isEmpty()) continue;
@@ -1186,6 +1189,14 @@ public class HorarioSemanalService {
 
             // Excluir empleados inactivos y roles sin horario (configurable en el panel admin)
             if (!empleado.estaHabilitado() || !empleado.tieneHorario()) continue;
+            if (!vista.veBorrador(empleado)) {
+                if (!vista.vePublicado(empleado)) continue;
+                detallesEmpleado = detallesEmpleado.stream().filter(d -> Boolean.TRUE.equals(d.getPublicado())).toList();
+                if (detallesEmpleado.isEmpty()) continue;
+            }
+            boolean editable = vista.edita(empleado);
+            boolean publicado = detallesEmpleado.stream().allMatch(d -> Boolean.TRUE.equals(d.getPublicado()));
+            if (editable && !publicado) porPublicar++;
             EmpleadoHorarioSemanalDTO empDTO = new EmpleadoHorarioSemanalDTO(
                     empleado.getId(),
                     empleado.getNombre(),
@@ -1194,6 +1205,8 @@ public class HorarioSemanalService {
             );
             empDTO.setEmpleadoDepartamento(empleado.getDepartamentoNombre());
 
+            empDTO.setEditable(editable);
+            empDTO.setPublicado(publicado);
             for (HorarioSemanalDetalle det : detallesEmpleado) {
                 String fechaKey = det.getFecha().format(DateTimeFormatter.ISO_LOCAL_DATE);
                 empDTO.agregarDia(fechaKey, new DetalleHorarioDiaDTO(det));
@@ -1207,6 +1220,10 @@ public class HorarioSemanalService {
 
         dto.calcularEstadisticas();
         dto.setFeriados(feriadosDe(semana));
+        boolean gerencia = vista.admin() || vista.gerencia();
+        dto.setPorPublicar(porPublicar);
+        dto.setPuedeCambiarEstado(gerencia);
+        dto.setPuedeEliminar(gerencia && detalleRepository.countByHorarioSemanalIdAndPublicadoTrue(semana.getId()) == 0);
         return dto;
     }
 

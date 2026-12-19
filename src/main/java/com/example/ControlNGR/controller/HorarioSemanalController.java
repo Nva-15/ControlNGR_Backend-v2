@@ -35,10 +35,18 @@ public class HorarioSemanalController {
 
     // ==================== BORRADORES ====================
 
-    /** Las semanas en borrador solo las ven gestión y el admin; el resto del personal, solo las publicadas. */
+    @Autowired
+    private com.example.ControlNGR.service.AlcanceService alcanceService;
+
+    /**
+     * Las semanas sin nada publicado solo las ve quien arma el horario de alguien (su gente o su propio rol),
+     * la gerencia y el admin; el resto del personal, solo las que tienen turnos publicados.
+     */
     private boolean veBorradores() {
-        String rol = usuarioActual.obtener().map(com.example.ControlNGR.entity.Usuario::getRol).orElse(null);
-        return com.example.ControlNGR.security.Roles.esGestion(rol) || com.example.ControlNGR.security.Roles.esAdmin(rol);
+        return usuarioActual.obtener().map(u -> {
+            com.example.ControlNGR.service.VistaHorario v = alcanceService.vistaHorario(u);
+            return v.editaAlguno() || v.admin() || v.gerencia();
+        }).orElse(false);
     }
 
     private static boolean esBorrador(HorarioSemanalResponseDTO semana) {

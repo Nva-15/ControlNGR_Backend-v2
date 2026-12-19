@@ -34,6 +34,19 @@ public class HorarioSemanalResponseDTO {
     /** Mensajes tras editar: días reservados que no se cambiaron y días bajo la cobertura mínima. */
     private List<String> avisos = new java.util.ArrayList<>();
 
+    /** Personas a cargo de quien consulta con algún día sin publicar. */
+    private int porPublicar;
+    /** Puede cambiar el estado de toda la semana (dirección, gerencia y admin). */
+    private boolean puedeCambiarEstado;
+    /** Puede eliminar la semana: dirección, gerencia o admin, y ninguna fila publicada. */
+    private boolean puedeEliminar;
+    public int getPorPublicar() { return porPublicar; }
+    public void setPorPublicar(int porPublicar) { this.porPublicar = porPublicar; }
+    public boolean isPuedeCambiarEstado() { return puedeCambiarEstado; }
+    public void setPuedeCambiarEstado(boolean puedeCambiarEstado) { this.puedeCambiarEstado = puedeCambiarEstado; }
+    public boolean isPuedeEliminar() { return puedeEliminar; }
+    public void setPuedeEliminar(boolean puedeEliminar) { this.puedeEliminar = puedeEliminar; }
+
     /** La semana ya existía: se abrió la existente en lugar de crear otra. */
     private boolean existente;
     public boolean isExistente() { return existente; }

@@ -46,6 +46,9 @@ class HorarioPublicadoPorFilaTest {
         ReflectionTestUtils.setField(servicio, "diaFeriadoRepository", mock(DiaFeriadoRepository.class));
         ReflectionTestUtils.setField(servicio, "empleadoRepository", empleadoRepo);
         ReflectionTestUtils.setField(servicio, "usuarioActual", usuarioActual);
+        AlcanceService alcance = mock(AlcanceService.class);
+        when(alcance.vistaHorario(any())).thenReturn(VistaHorario.sistema());
+        ReflectionTestUtils.setField(servicio, "alcanceService", alcance);
         TipoUsuario tipo = new TipoUsuario();
         tipo.setCodigo("admin");
         admin = new Usuario();

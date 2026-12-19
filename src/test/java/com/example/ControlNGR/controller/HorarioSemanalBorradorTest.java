@@ -24,6 +24,7 @@ class HorarioSemanalBorradorTest {
     private HorarioSemanalService servicio;
     private UsuarioActual usuarioActual;
     private HorarioSemanalController controller;
+    private com.example.ControlNGR.service.AlcanceService alcance;
 
     @BeforeEach
     void preparar() {
@@ -32,6 +33,8 @@ class HorarioSemanalBorradorTest {
         controller = new HorarioSemanalController();
         ReflectionTestUtils.setField(controller, "horarioSemanalService", servicio);
         ReflectionTestUtils.setField(controller, "usuarioActual", usuarioActual);
+        alcance = mock(com.example.ControlNGR.service.AlcanceService.class);
+        ReflectionTestUtils.setField(controller, "alcanceService", alcance);
         when(servicio.obtenerTodas()).thenReturn(List.of(semana(1, "activo"), semana(2, "borrador")));
         when(servicio.obtenerPorFecha(any())).thenReturn(semana(2, "borrador"));
         when(servicio.obtenerPorId(2)).thenReturn(semana(2, "borrador"));
@@ -46,12 +49,20 @@ class HorarioSemanalBorradorTest {
     }
 
     private void conRol(String rol) {
+        conRol(rol, false);
+    }
+
+    /** Usuario con su vista del horario: el supervisor gestiona a los operativos; propioRol arma los de su rol. */
+    private void conRol(String rol, boolean propioRol) {
         TipoUsuario tipo = new TipoUsuario();
         tipo.setCodigo(rol);
         Usuario u = new Usuario();
         u.setTipoUsuario(tipo);
         when(usuarioActual.obtener()).thenReturn(Optional.of(u));
         when(usuarioActual.requerido()).thenReturn(u);
+        java.util.Set<String> gestiona = "supervisor".equals(rol) ? java.util.Set.of("tecnico") : java.util.Set.of();
+        when(alcance.vistaHorario(u)).thenReturn(new com.example.ControlNGR.service.VistaHorario(
+                "admin".equals(rol), false, 1, rol, propioRol, gestiona, java.util.Set.of()));
     }
 
     @SuppressWarnings("unchecked")
@@ -66,6 +77,13 @@ class HorarioSemanalBorradorTest {
         assertEquals(404, controller.obtenerPorFecha(LocalDate.of(2027, 1, 20)).getStatusCode().value());
         assertEquals(404, controller.obtenerPorId(2).getStatusCode().value());
         assertEquals(404, controller.obtenerVigente().getStatusCode().value());
+    }
+
+    @Test
+    void quienArmaElHorarioDeSuRolVeBorradores() {
+        conRol("tecnico", true);
+        assertEquals(2, lista(controller.listarTodas()).size());
+        assertEquals(200, controller.obtenerPorId(2).getStatusCode().value());
     }
 
     @Test

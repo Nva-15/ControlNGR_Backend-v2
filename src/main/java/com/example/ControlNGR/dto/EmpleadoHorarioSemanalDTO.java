@@ -11,6 +11,14 @@ public class EmpleadoHorarioSemanalDTO {
     private String empleadoCargo;
     private String empleadoDepartamento;
     private Map<String, DetalleHorarioDiaDTO> dias; // Clave: fecha ISO (yyyy-MM-dd)
+    /** Quien consulta puede editar y publicar el horario de esta persona. */
+    private boolean editable;
+    /** Todos sus días visibles están publicados. */
+    private boolean publicado;
+    public boolean isEditable() { return editable; }
+    public void setEditable(boolean editable) { this.editable = editable; }
+    public boolean isPublicado() { return publicado; }
+    public void setPublicado(boolean publicado) { this.publicado = publicado; }
 
     // Constructores
     public EmpleadoHorarioSemanalDTO() {

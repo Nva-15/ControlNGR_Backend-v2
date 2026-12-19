@@ -394,7 +394,7 @@ public class AdminService {
         TipoUsuario t = rolEditable(id);
         if (d.get("tipoAcceso") != null) {
             com.example.ControlNGR.security.TipoAcceso nuevo = tipoAcceso(d);
-            if (!nuevo.esGestion() && reglaRepository.existsByAprobadorId(t.getId())) {
+            if (nuevo != t.getTipoAcceso() && !nuevo.esGestion() && reglaRepository.existsByAprobadorId(t.getId())) {
                 throw new IllegalArgumentException("Primero quite a quién gestiona " + t.getNombre());
             }
             t.setTipoAcceso(nuevo);

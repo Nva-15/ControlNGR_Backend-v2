@@ -117,6 +117,15 @@ class RolesConfigurablesTest {
     }
 
     @Test
+    void mismoTipoNoSeValida() {
+        // El panel envía el rol completo al cambiar el nivel: sin cambio de tipo no se revisa
+        TipoUsuario t = rol(7, "tecnico", "Técnico", false);
+        when(reglas.existsByAprobadorId(7)).thenReturn(true);
+        servicio.actualizarTipoUsuario(7, datos("tipoAcceso", "PERSONAL", "nivelJerarquia", 15));
+        assertEquals(15, t.getNivelJerarquia());
+    }
+
+    @Test
     void eliminarConPersonasFalla() {
         rol(12, "coordinador", "Coordinador", false);
         when(usuarios.countByTipoUsuarioId(12)).thenReturn(2L);

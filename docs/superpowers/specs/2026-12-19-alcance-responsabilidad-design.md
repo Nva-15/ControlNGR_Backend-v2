@@ -309,3 +309,4 @@ Decidido con el usuario después de desplegar la etapa 1. **Reemplaza la secció
 - Eliminar la semana completa: director, gerente o admin, y solo si no hay nadie publicado.
 - Crear o copiar una semana que ya existe abre la existente, con un aviso.
 - La casilla "arma el horario de su propio rol" se activa en el Panel maestro (Roles y aprobaciones), no en la ficha.
+- "Solo ve el horario" no tiene una sección propia. Se configura en la misma tabla "¿Quién está a cargo de quién?", que suma la columna **Relación**: "A cargo" (aprueba y gestiona) o "Solo ve el horario". Por dentro se siguen guardando por separado (`reglas_aprobacion` y `reglas_alcance` VE).

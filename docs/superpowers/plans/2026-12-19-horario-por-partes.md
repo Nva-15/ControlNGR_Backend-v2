@@ -20,6 +20,7 @@
 - Si la semana ya existe, se abre la existente.
 - Soporte, HD, NOC y Back Office ven el horario publicado entre sí.
 - La casilla "propio rol" va en el Panel maestro.
+- "Solo ve el horario" se configura en la misma tabla "¿Quién está a cargo de quién?", con la columna Relación; no hay una sección aparte.
 
 ## Global Constraints
 
@@ -237,8 +238,12 @@ Se despliega por sí sola sin cambios visibles: el menú "Estado" actual sigue f
   - `crearAlcanceEmpleado(..., permiso, efecto)` recibe `permiso`.
   - Agregar `propioRol()` y `marcarPropioRol(id, valor)`.
 - Frontend `src/app/components/admin/secciones/roles.ts`:
-  - Sección **"¿Quién ve el horario de quién?"**, con el mismo estilo que la tabla de responsables. Etiquetas "Personal de" / "Ve el horario de". Ayuda: "Solo ve los turnos publicados, sin saldos, asistencia ni datos personales. Cada uno ve siempre su propio horario."
-  - En "Excepciones por persona", un selector **Permiso**: "Gestiona" / "Ve el horario".
+  - **No se agrega otra sección** (decisión del usuario): la tabla "¿Quién está a cargo de quién?" pasa a tener la columna **Relación**, con las opciones "A cargo (aprueba y gestiona)" y "Solo ve el horario".
+    - Al agregar: se eligen "Personal de", "Relación" y "Con". Con "A cargo" se llama al endpoint de `reglas-aprobacion` (como hoy); con "Solo ve el horario", a `reglas-alcance` con `'VE'`.
+    - La lista une las dos fuentes, ordenadas por "Personal de". Cada fila muestra su relación con una insignia y se quita con el endpoint que le corresponde.
+    - Ayuda agregada al texto actual: "Solo ve el horario: mira los turnos publicados, sin saldos, asistencia ni datos personales. Quien tiene a alguien a cargo ya ve su horario; cada uno ve siempre el suyo."
+    - En el almacenamiento no cambia nada: las relaciones "A cargo" siguen en `reglas_aprobacion` y las de "Solo ve" en `reglas_alcance` (VE), para no tocar la lógica de aprobaciones.
+  - En "Excepciones por persona", el mismo selector **Relación**: "A cargo" (`GESTIONA`) / "Solo ve el horario" (`VE`).
   - Sección **"Arman el horario de su propio rol"**: lista con quitar, más un selector de empleado y "Agregar". Ayuda: "Puede editar y publicar el horario de todos los de su mismo rol, incluido el suyo. No le permite aprobar solicitudes. Al publicar se avisa a su responsable."
 - Test: `AlcanceAdminServiceTest`, con `marcarPropioRolGuarda` y `marcarPropioRolAdminFalla`.
 
@@ -293,7 +298,7 @@ Se despliega por sí sola sin cambios visibles: el menú "Estado" actual sigue f
 - [ ] **Step 2: UI.**
   - El supervisor ve "Publicar mi área (N)" y la insignia "Sin publicar".
   - El técnico no ve el menú "Estado" ni filas de asistentes, pero sí las de BO publicadas.
-  - El panel muestra la sección "Ve" y "Arman el horario de su propio rol".
+  - En la tabla "¿Quién está a cargo de quién?" se agrega y se quita una fila "Solo ve el horario", y se ve la sección "Arman el horario de su propio rol".
   - No hay errores JS.
 - [ ] **Step 3:**
   - Suite completa y `npx ng build`.

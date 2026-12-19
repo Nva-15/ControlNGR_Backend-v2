@@ -60,7 +60,7 @@ public class AlcanceAdminService {
         PermisoAlcance p = permiso(permiso);
         TipoUsuario responsable = rol(responsableId);
         TipoUsuario aCargo = rol(aCargoId);
-        if (p == PermisoAlcance.GESTIONA) validarGestiona(responsable.getCodigo(), aCargo);
+        if (p == PermisoAlcance.GESTIONA) validarGestiona(responsable.getCodigo(), responsable.getNombre(), aCargo);
         if (reglaRepository.existsByResponsableIdAndRolACargoIdAndPermiso(responsableId, aCargoId, p)) {
             throw new IllegalArgumentException("La regla ya existe");
         }
@@ -101,7 +101,7 @@ public class AlcanceAdminService {
         Empleado empleado = empleadoId == null ? null : empleadoRepository.findById(empleadoId).orElse(null);
         if (empleado == null) throw new IllegalArgumentException("Empleado no encontrado");
         TipoUsuario rol = rol(tipoUsuarioId);
-        if (p == PermisoAlcance.GESTIONA && e == EfectoAlcance.AGREGA) validarGestiona(empleado.getRol(), rol);
+        if (p == PermisoAlcance.GESTIONA && e == EfectoAlcance.AGREGA) validarGestiona(empleado.getRol(), empleado.getNombre(), rol);
         if (excepcionRepository.existsByEmpleadoIdAndTipoUsuarioIdAndPermiso(empleadoId, tipoUsuarioId, p)) {
             throw new IllegalArgumentException("La excepción ya existe");
         }
@@ -121,12 +121,12 @@ public class AlcanceAdminService {
 
     // ---------- Validaciones ----------
 
-    private static void validarGestiona(String rolResponsable, TipoUsuario aCargo) {
+    private static void validarGestiona(String rolResponsable, String quien, TipoUsuario aCargo) {
         if (!Roles.esGestion(rolResponsable)) {
             throw new IllegalArgumentException("Solo los roles de gestión pueden tener personal a cargo");
         }
         if (!AlcanceService.permitidoPorLimite(rolResponsable, aCargo.getCodigo())) {
-            throw new IllegalArgumentException("Ese rol no puede quedar a cargo de " + rolResponsable
+            throw new IllegalArgumentException(aCargo.getNombre() + " no puede quedar a cargo de " + quien
                     + ": nadie gestiona a su propio rol ni a un rango superior");
         }
     }

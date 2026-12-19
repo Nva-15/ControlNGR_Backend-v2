@@ -67,7 +67,7 @@ public class EmpleadoController {
      */
     @GetMapping("/puestos")
     public ResponseEntity<?> puestos() {
-        return ResponseEntity.ok(puestoService.asignables(usuarioActual.requerido().getRol()));
+        return ResponseEntity.ok(puestoService.asignables(usuarioActual.requerido()));
     }
 
     /** Departamentos activos (para formularios y filtros). */
@@ -187,9 +187,9 @@ public class EmpleadoController {
     @PostMapping
     public ResponseEntity<?> createEmpleado(@RequestBody EmpleadoRequestDTO datos) {
         Usuario editor = usuarioActual.requerido();
-        if (!Roles.puedeCrearEmpleados(editor.getRol())) {
+        if (alcanceService.rolesQueGestiona(editor).isEmpty()) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("error", "Solo el administrador, gerencia o un supervisor pueden registrar empleados"));
+                    .body(Map.of("error", "Solo quien tiene personal a cargo puede registrar empleados"));
         }
         if (!puedeGestionarAcceso(editor)) {
             // El supervisor no define usuario ni contraseña: se usan el DNI y la contraseña inicial
@@ -199,7 +199,7 @@ public class EmpleadoController {
         try {
             // El rol lo define el puesto
             Puesto puesto = empleadoService.puestoAsignable(datos.getPuestoId(), null);
-            if (!Roles.puedeAsignarRol(editor.getRol(), puesto.getRol())) {
+            if (!alcanceService.gestiona(editor, puesto.getRol())) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
                         .body(Map.of("error", "No puede registrar empleados en el puesto " + puesto.getNombre()
                                 + " (rol " + puesto.getRolNombre() + ")"));
@@ -228,7 +228,7 @@ public class EmpleadoController {
             // Cambio de puesto: su rol pasa a ser el del puesto, y quien edita debe poder asignarlo
             if (!propio && datos.getPuestoId() != null && !datos.getPuestoId().equals(objetivo.getPuestoId())) {
                 Puesto puesto = empleadoService.puestoAsignable(datos.getPuestoId(), objetivo);
-                if (!puesto.getRol().equalsIgnoreCase(objetivo.getRol()) && !Roles.puedeAsignarRol(editor.getRol(), puesto.getRol())) {
+                if (!puesto.getRol().equalsIgnoreCase(objetivo.getRol()) && !alcanceService.gestiona(editor, puesto.getRol())) {
                     return ResponseEntity.status(HttpStatus.FORBIDDEN)
                             .body(Map.of("error", "No puede asignar el puesto " + puesto.getNombre()
                                     + " (rol " + puesto.getRolNombre() + ")"));
@@ -236,7 +236,7 @@ public class EmpleadoController {
             }
             // En su propio registro solo se cambian datos personales (no puesto, estado ni ingreso)
             // El puesto (y con él el rol) lo cambia quien administra a la persona y puede asignar el nuevo
-            // (validado arriba): admin, gerencia o el supervisor entre puestos de personal operativo
+            // (validado arriba): admin o quien gestiona el rol del puesto nuevo
             return ResponseEntity.ok(empleadoService.actualizarEmpleado(id, datos,
                     !propio && puedeGestionarAcceso(editor), !propio, propio));
         } catch (RuntimeException e) {
@@ -249,7 +249,7 @@ public class EmpleadoController {
     }
 
     private boolean puedeGestionarAcceso(Usuario editor) {
-        return Roles.esAdmin(editor.getRol()) || Roles.esGerencia(editor.getRol());
+        return Roles.esAdmin(editor.getRol()) || Roles.esJefatura(editor.getRol());
     }
 
     private boolean puedeEditarEmpleado(Usuario editor, Empleado objetivo) {

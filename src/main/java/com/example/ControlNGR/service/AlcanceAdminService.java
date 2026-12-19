@@ -24,10 +24,12 @@ public class AlcanceAdminService {
     private final TipoUsuarioRepository tipoUsuarioRepository;
     private final EmpleadoRepository empleadoRepository;
     private final UsuarioActual usuarioActual;
+    private final AlcanceService alcanceService;
 
     public AlcanceAdminService(ReglaAlcanceRepository reglaRepository, AlcanceEmpleadoRepository excepcionRepository,
                                TipoUsuarioRepository tipoUsuarioRepository, EmpleadoRepository empleadoRepository,
-                               UsuarioActual usuarioActual) {
+                               UsuarioActual usuarioActual, AlcanceService alcanceService) {
+        this.alcanceService = alcanceService;
         this.reglaRepository = reglaRepository;
         this.excepcionRepository = excepcionRepository;
         this.tipoUsuarioRepository = tipoUsuarioRepository;
@@ -60,7 +62,9 @@ public class AlcanceAdminService {
         PermisoAlcance p = permiso(permiso);
         TipoUsuario responsable = rol(responsableId);
         TipoUsuario aCargo = rol(aCargoId);
-        if (p == PermisoAlcance.GESTIONA) validarGestiona(responsable.getCodigo(), responsable.getNombre(), aCargo);
+        if (p == PermisoAlcance.GESTIONA) {
+            throw new IllegalArgumentException("A quién gestiona cada rol se define en ¿Quién está a cargo de quién?");
+        }
         if (reglaRepository.existsByResponsableIdAndRolACargoIdAndPermiso(responsableId, aCargoId, p)) {
             throw new IllegalArgumentException("La regla ya existe");
         }
@@ -121,11 +125,11 @@ public class AlcanceAdminService {
 
     // ---------- Validaciones ----------
 
-    private static void validarGestiona(String rolResponsable, String quien, TipoUsuario aCargo) {
+    private void validarGestiona(String rolResponsable, String quien, TipoUsuario aCargo) {
         if (!Roles.esGestion(rolResponsable)) {
             throw new IllegalArgumentException("Solo los roles de gestión pueden tener personal a cargo");
         }
-        if (!AlcanceService.permitidoPorLimite(rolResponsable, aCargo.getCodigo())) {
+        if (!alcanceService.permitidoPorLimite(rolResponsable, aCargo.getCodigo())) {
             throw new IllegalArgumentException(aCargo.getNombre() + " no puede quedar a cargo de " + quien
                     + ": nadie gestiona a su propio rol ni a un rango superior");
         }

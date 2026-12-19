@@ -33,11 +33,13 @@ public class PuestoService {
     private final UsuarioRepository usuarioRepository;
     private final HorarioSemanalService horarioSemanalService;
     private final VacacionesService vacacionesService;
+    private final AlcanceService alcanceService;
 
     public PuestoService(PuestoRepository puestoRepository, DepartamentoRepository departamentoRepository,
                          TipoUsuarioRepository tipoUsuarioRepository, EmpleadoRepository empleadoRepository,
                          UsuarioRepository usuarioRepository, HorarioSemanalService horarioSemanalService,
-                         VacacionesService vacacionesService) {
+                         VacacionesService vacacionesService, AlcanceService alcanceService) {
+        this.alcanceService = alcanceService;
         this.puestoRepository = puestoRepository;
         this.departamentoRepository = departamentoRepository;
         this.tipoUsuarioRepository = tipoUsuarioRepository;
@@ -59,10 +61,10 @@ public class PuestoService {
 
     /** Puestos que el editor puede asignar al registrar o editar a alguien (según el rol de cada puesto). */
     @Transactional(readOnly = true)
-    public List<Puesto> asignables(String rolEditor) {
+    public List<Puesto> asignables(com.example.ControlNGR.entity.Usuario editor) {
         return puestoRepository.listar().stream()
                 .filter(Puesto::asignable)
-                .filter(p -> Roles.puedeAsignarRol(rolEditor, p.getRol()))
+                .filter(p -> alcanceService.gestiona(editor, p.getRol()))
                 .toList();
     }
 

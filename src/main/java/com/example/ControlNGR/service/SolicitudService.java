@@ -61,6 +61,8 @@ public class SolicitudService {
     private final AprobacionAutomaticaService aprobacionAutomatica;
     private final AvisoEmpleadoService avisoEmpleado;
     private final TransactionTemplate nuevaTransaccion;
+    @org.springframework.beans.factory.annotation.Autowired
+    private AlcanceService alcanceService;
     private static final DateTimeFormatter DDMM = DateTimeFormatter.ofPattern("dd/MM");
     private static final DateTimeFormatter DDMM_HORA = DateTimeFormatter.ofPattern("dd/MM HH:mm");
 
@@ -770,7 +772,8 @@ public class SolicitudService {
         if (Roles.esAdmin(usuario.getRol()) || Roles.esGerencia(usuario.getRol())) return;
         Empleado actual = usuario.getEmpleado();
         if (actual != null && (actual.getId().equals(solicitud.getEmpleado().getId())
-                || puedeAprobar(actual, solicitud.getEmpleado()))) return;
+                || puedeAprobar(actual, solicitud.getEmpleado())
+                || alcanceService.gestiona(usuario, solicitud.getEmpleado().getRol()))) return;
         throw new AccesoDenegadoException("No tiene permisos para ver esta solicitud");
     }
 

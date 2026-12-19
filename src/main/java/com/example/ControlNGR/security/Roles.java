@@ -21,8 +21,11 @@ public final class Roles {
     public static final String BO = "bo";
     public static final String ASISTENTE = "asistente";
 
-    /** Alta direccion: reemplaza al antiguo rol "admin" en la gestion diaria. */
-    public static final Set<String> GERENCIA = Set.of(DIRECTOR, GERENTE, JEFE);
+    /** Alta direccion: ve a toda la empresa (reportes, saldos, solicitudes). */
+    public static final Set<String> GERENCIA = Set.of(DIRECTOR, GERENTE);
+
+    /** Jefaturas que administran accesos (usuario y contraseña), siempre dentro de su linea. */
+    public static final Set<String> JEFATURAS = Set.of(DIRECTOR, GERENTE, JEFE, GESTOR);
 
     /** Personal operativo a cargo de los supervisores. */
     public static final Set<String> OPERATIVOS = Set.of(TECNICO, HD, NOC, BO);
@@ -50,32 +53,12 @@ public final class Roles {
         return rol != null && GERENCIA.contains(rol.toLowerCase());
     }
 
+    public static boolean esJefatura(String rol) {
+        return rol != null && JEFATURAS.contains(rol.toLowerCase());
+    }
+
     public static boolean esGestion(String rol) {
         return rol != null && GESTION.contains(rol.toLowerCase());
-    }
-
-    /** Rango jerarquico dentro de gerencia: director 3, gerente 2, jefe 1, el resto 0. */
-    public static int rango(String rol) {
-        if (rol == null) return 0;
-        return switch (rol.toLowerCase()) {
-            case DIRECTOR -> 3;
-            case GERENTE -> 2;
-            case JEFE -> 1;
-            default -> 0;
-        };
-    }
-
-    /** Si el rol editor puede asignar el rol indicado a un empleado (crear o cambiar rol). */
-    public static boolean puedeAsignarRol(String rolEditor, String rolNuevo) {
-        if (esAdmin(rolEditor)) return true;
-        if (esGerencia(rolEditor)) return rango(rolNuevo) < rango(rolEditor);
-        // El supervisor registra personal operativo (tecnico, hd, noc, bo)
-        return SUPERVISOR.equalsIgnoreCase(rolEditor) && rolNuevo != null && OPERATIVOS.contains(rolNuevo.toLowerCase());
-    }
-
-    /** Quienes pueden registrar empleados nuevos: admin, gerencia y supervisores. */
-    public static boolean puedeCrearEmpleados(String rol) {
-        return esAdmin(rol) || esGerencia(rol) || SUPERVISOR.equalsIgnoreCase(rol);
     }
 
     private static String[] concat(String[] base, String extra) {

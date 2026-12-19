@@ -3,9 +3,11 @@ package com.example.ControlNGR.service;
 import com.example.ControlNGR.entity.AlcanceEmpleado;
 import com.example.ControlNGR.entity.EfectoAlcance;
 import com.example.ControlNGR.entity.PermisoAlcance;
+import com.example.ControlNGR.entity.TipoUsuario;
 import com.example.ControlNGR.entity.Usuario;
 import com.example.ControlNGR.repository.AlcanceEmpleadoRepository;
-import com.example.ControlNGR.repository.ReglaAlcanceRepository;
+import com.example.ControlNGR.repository.ReglaAprobacionRepository;
+import com.example.ControlNGR.repository.TipoUsuarioRepository;
 import com.example.ControlNGR.security.AccesoDenegadoException;
 import com.example.ControlNGR.security.Roles;
 import org.springframework.stereotype.Service;
@@ -14,20 +16,24 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 
 /**
- * Alcance de responsabilidad: a qué roles gestiona cada usuario.
- * Alcance efectivo = reglas del rol (tabla reglas_alcance) + agregados − quitados de la persona
- * (tabla alcance_empleado), siempre dentro del límite fijo de {@link #permitidoPorLimite}.
+ * Alcance de responsabilidad según "¿Quién está a cargo de quién?" (tabla reglas_aprobacion):
+ * cada rol aprueba su línea directa y gestiona la cadena completa que depende de ella.
+ * Alcance efectivo = cadena + agregados − quitados de la persona (tabla alcance_empleado),
+ * siempre dentro del límite por nivel jerárquico ({@link #permitidoPorLimite}).
  */
 @Service
 @Transactional(readOnly = true)
 public class AlcanceService {
 
-    private final ReglaAlcanceRepository reglaRepository;
+    private final ReglaAprobacionRepository aprobacionRepository;
     private final AlcanceEmpleadoRepository excepcionRepository;
+    private final TipoUsuarioRepository tipoUsuarioRepository;
 
-    public AlcanceService(ReglaAlcanceRepository reglaRepository, AlcanceEmpleadoRepository excepcionRepository) {
-        this.reglaRepository = reglaRepository;
+    public AlcanceService(ReglaAprobacionRepository aprobacionRepository, AlcanceEmpleadoRepository excepcionRepository,
+                          TipoUsuarioRepository tipoUsuarioRepository) {
+        this.aprobacionRepository = aprobacionRepository;
         this.excepcionRepository = excepcionRepository;
+        this.tipoUsuarioRepository = tipoUsuarioRepository;
     }
 
     /** Roles que gestiona quien tiene el rol indicado; empleadoId (puede ser null) aporta sus excepciones. */
@@ -35,7 +41,8 @@ public class AlcanceService {
         if (rol == null) return Set.of();
         String propio = rol.toLowerCase();
         if (Roles.esAdmin(propio)) return Set.copyOf(Roles.PERSONAL);
-        Set<String> roles = new HashSet<>(reglaRepository.rolesACargo(propio, PermisoAlcance.GESTIONA));
+        Map<String, Integer> niveles = niveles();
+        Set<String> roles = cadena(propio);
         if (empleadoId != null) {
             List<AlcanceEmpleado> propias = excepcionRepository.findByEmpleadoIdAndPermiso(empleadoId, PermisoAlcance.GESTIONA);
             propias.stream().filter(a -> a.getEfecto() == EfectoAlcance.AGREGA)
@@ -43,7 +50,7 @@ public class AlcanceService {
             propias.stream().filter(a -> a.getEfecto() == EfectoAlcance.QUITA)
                     .forEach(a -> roles.remove(a.getTipoUsuario().getCodigo().toLowerCase()));
         }
-        roles.removeIf(r -> !permitidoPorLimite(propio, r));
+        roles.removeIf(r -> !permitido(niveles, propio, r));
         return Set.copyOf(roles);
     }
 
@@ -61,34 +68,46 @@ public class AlcanceService {
         return gestiona(editor.getRol(), empleadoId(editor), rolObjetivo);
     }
 
-    /**
-     * Roles que ve en reportes de asistencia: null si ve a todos (dirección, gerencia y jefatura);
-     * para el resto de gestión, los roles que gestiona más los que esos roles gestionan (cadena).
-     */
+    /** Roles que ve en reportes: null si ve a todos (dirección y gerencia); el resto de gestión, su línea. */
     public Set<String> alcanceReportes(Usuario u) {
         String rol = u.getRol();
         if (Roles.esGerencia(rol)) return null;
         if (!Roles.esGestion(rol)) {
             throw new AccesoDenegadoException("Solo las jefaturas consultan el dashboard de asistencia");
         }
-        Set<String> alcance = new HashSet<>(rolesQueGestiona(u));
-        Deque<String> pendientes = new ArrayDeque<>(alcance);
-        while (!pendientes.isEmpty()) {
-            for (String r : reglaRepository.rolesACargo(pendientes.pop(), PermisoAlcance.GESTIONA)) {
-                if (permitidoPorLimite(rol.toLowerCase(), r) && alcance.add(r)) pendientes.push(r);
-            }
-        }
-        return Set.copyOf(alcance);
+        return rolesQueGestiona(u);
     }
 
-    /** Límite fijo: nadie gestiona al admin, a su propio rol ni a un rango de gerencia igual o superior. */
-    public static boolean permitidoPorLimite(String rolEditor, String rolObjetivo) {
+    /** Límite: nadie gestiona al admin ni a alguien de su mismo nivel jerárquico o superior. */
+    public boolean permitidoPorLimite(String rolEditor, String rolObjetivo) {
         if (rolEditor == null || rolObjetivo == null) return false;
-        String editor = rolEditor.toLowerCase();
-        String objetivo = rolObjetivo.toLowerCase();
-        if (Roles.esAdmin(objetivo) || editor.equals(objetivo)) return false;
-        int rango = Roles.rango(objetivo);
-        return rango == 0 || rango < Roles.rango(editor);
+        return permitido(niveles(), rolEditor.toLowerCase(), rolObjetivo.toLowerCase());
+    }
+
+    /** Todos los roles que dependen del rol, directa o indirectamente (sin repetir, tolera ciclos). */
+    private Set<String> cadena(String rol) {
+        Set<String> visitados = new HashSet<>();
+        Deque<String> pendientes = new ArrayDeque<>(List.of(rol));
+        while (!pendientes.isEmpty()) {
+            for (String r : aprobacionRepository.rolesQueAprueba(pendientes.pop())) {
+                String codigo = r.toLowerCase();
+                if (visitados.add(codigo)) pendientes.push(codigo);
+            }
+        }
+        return visitados;
+    }
+
+    private static boolean permitido(Map<String, Integer> niveles, String editor, String objetivo) {
+        if (Roles.esAdmin(objetivo)) return false;
+        return niveles.getOrDefault(objetivo, 0) < niveles.getOrDefault(editor, 0);
+    }
+
+    private Map<String, Integer> niveles() {
+        Map<String, Integer> m = new HashMap<>();
+        for (TipoUsuario t : tipoUsuarioRepository.findAll()) {
+            m.put(t.getCodigo().toLowerCase(), t.getNivelJerarquia() != null ? t.getNivelJerarquia() : 0);
+        }
+        return m;
     }
 
     private static Integer empleadoId(Usuario u) {

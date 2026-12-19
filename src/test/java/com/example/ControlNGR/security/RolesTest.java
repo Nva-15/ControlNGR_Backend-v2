@@ -5,21 +5,23 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/** Grupos de rol: solo dirección y gerencia ven a toda la empresa; Jefe y Gestor son pares. */
 class RolesTest {
 
     @Test
-    void asignacionDeRoles() {
-        assertTrue(Roles.puedeAsignarRol("admin", "director"));
-        assertTrue(Roles.puedeAsignarRol("gerente", "jefe"));
-        assertTrue(Roles.puedeAsignarRol("jefe", "supervisor"));
-        assertFalse(Roles.puedeAsignarRol("jefe", "jefe"));
-        assertFalse(Roles.puedeAsignarRol("jefe", "director"));
-        assertTrue(Roles.puedeAsignarRol("supervisor", "tecnico"));
-        assertFalse(Roles.puedeAsignarRol("supervisor", "supervisor"));
-        assertFalse(Roles.puedeAsignarRol("supervisor", "asistente"));
-        assertFalse(Roles.puedeAsignarRol("gestor", "tecnico"));
-        assertTrue(Roles.puedeCrearEmpleados("supervisor"));
-        assertFalse(Roles.puedeCrearEmpleados("gestor"));
-        assertFalse(Roles.puedeCrearEmpleados("tecnico"));
+    void gerenciaEsDireccionYGerente() {
+        assertTrue(Roles.esGerencia("director"));
+        assertTrue(Roles.esGerencia("GERENTE"));
+        assertFalse(Roles.esGerencia("jefe"));
+        assertFalse(Roles.esGerencia("gestor"));
+    }
+
+    @Test
+    void jefaturasIncluyenJefeYGestor() {
+        assertTrue(Roles.esJefatura("jefe"));
+        assertTrue(Roles.esJefatura("gestor"));
+        assertTrue(Roles.esJefatura("gerente"));
+        assertFalse(Roles.esJefatura("supervisor"));
+        assertFalse(Roles.esJefatura(null));
     }
 }

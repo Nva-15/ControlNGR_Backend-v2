@@ -130,14 +130,25 @@ class ResumenAsistenciaTest {
         NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
         JdbcTemplate plano = mock(JdbcTemplate.class);
         when(jdbc.getJdbcTemplate()).thenReturn(plano);
-        com.example.ControlNGR.repository.ReglaAlcanceRepository reglas = mock(com.example.ControlNGR.repository.ReglaAlcanceRepository.class);
-        when(reglas.rolesACargo(any(), any())).thenReturn(java.util.List.of());
-        when(reglas.rolesACargo("supervisor", com.example.ControlNGR.entity.PermisoAlcance.GESTIONA)).thenReturn(java.util.List.of("tecnico", "hd", "noc", "bo"));
-        when(reglas.rolesACargo("gestor", com.example.ControlNGR.entity.PermisoAlcance.GESTIONA)).thenReturn(java.util.List.of("asistente"));
-        AlcanceService alcance = new AlcanceService(reglas, mock(com.example.ControlNGR.repository.AlcanceEmpleadoRepository.class));
+        com.example.ControlNGR.repository.ReglaAprobacionRepository aprobacion = mock(com.example.ControlNGR.repository.ReglaAprobacionRepository.class);
+        when(aprobacion.rolesQueAprueba(any())).thenReturn(java.util.List.of());
+        when(aprobacion.rolesQueAprueba("jefe")).thenReturn(java.util.List.of("supervisor"));
+        when(aprobacion.rolesQueAprueba("supervisor")).thenReturn(java.util.List.of("tecnico", "hd", "noc", "bo"));
+        when(aprobacion.rolesQueAprueba("gestor")).thenReturn(java.util.List.of("asistente"));
+        com.example.ControlNGR.repository.TipoUsuarioRepository tipos = mock(com.example.ControlNGR.repository.TipoUsuarioRepository.class);
+        when(tipos.findAll()).thenReturn(java.util.Map.of("gerente", 90, "jefe", 80, "gestor", 80, "supervisor", 60, "tecnico", 10,
+                "hd", 10, "noc", 10, "bo", 10, "asistente", 10).entrySet().stream().map(e -> {
+            com.example.ControlNGR.entity.TipoUsuario t = new com.example.ControlNGR.entity.TipoUsuario();
+            t.setCodigo(e.getKey());
+            t.setNivelJerarquia(e.getValue());
+            return t;
+        }).toList());
+        AlcanceService alcance = new AlcanceService(aprobacion, mock(com.example.ControlNGR.repository.AlcanceEmpleadoRepository.class), tipos);
         ReporteAsistenciaService servicio = new ReporteAsistenciaService(jdbc, null, null, null, parametros, null, alcance);
 
-        assertNull(servicio.rolesVisibles(empleado("jefe").getUsuario()), "las jefaturas ven a todos");
+        assertNull(servicio.rolesVisibles(empleado("gerente").getUsuario()), "dirección y gerencia ven a todos");
+        assertEquals(Set.of("supervisor", "tecnico", "hd", "noc", "bo"), servicio.rolesVisibles(empleado("jefe").getUsuario()),
+                "el jefe, solo su línea");
         Set<String> supervisor = servicio.rolesVisibles(empleado("supervisor").getUsuario());
         assertEquals(Set.of("tecnico", "hd", "noc", "bo"), supervisor, "el supervisor, al personal operativo de todas las áreas");
         assertTrue(ReporteAsistenciaService.dentroDelAlcance(supervisor, "NOC"));

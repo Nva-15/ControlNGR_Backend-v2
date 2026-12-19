@@ -1,5 +1,6 @@
 package com.example.ControlNGR.controller;
 
+import com.example.ControlNGR.security.Roles;
 import com.example.ControlNGR.security.UsuarioActual;
 import com.example.ControlNGR.service.AlcanceService;
 import org.springframework.http.ResponseEntity;
@@ -22,10 +23,12 @@ public class AlcanceController {
         this.usuarioActual = usuarioActual;
     }
 
-    /** Roles que el usuario gestiona (edita y administra), en orden alfabético; vacío para el personal. */
+    /** Roles que el usuario gestiona (orden alfabético; vacío para el personal) y si administra accesos. */
     @GetMapping("/mio")
     public ResponseEntity<?> mio() {
-        return ResponseEntity.ok(Map.of("gestiona",
-                alcanceService.rolesQueGestiona(usuarioActual.requerido()).stream().sorted().toList()));
+        var u = usuarioActual.requerido();
+        return ResponseEntity.ok(Map.of(
+                "gestiona", alcanceService.rolesQueGestiona(u).stream().sorted().toList(),
+                "accesos", Roles.esAdmin(u.getRol()) || Roles.esJefatura(u.getRol())));
     }
 }

@@ -33,7 +33,11 @@ class AlcanceAdminServiceTest {
         tipos = mock(TipoUsuarioRepository.class);
         empleados = mock(EmpleadoRepository.class);
         usuarioActual = mock(UsuarioActual.class);
-        servicio = new AlcanceAdminService(reglas, excepciones, tipos, empleados, usuarioActual);
+        AlcanceService alcance = mock(AlcanceService.class);
+        java.util.Map<String, Integer> nivel = java.util.Map.of("gerente", 90, "jefe", 80, "supervisor", 60, "noc", 10, "asistente", 10);
+        when(alcance.permitidoPorLimite(any(), any())).thenAnswer(i -> !"admin".equals(i.getArgument(1))
+                && nivel.getOrDefault(i.<String>getArgument(1), 0) < nivel.getOrDefault(i.<String>getArgument(0), 0));
+        servicio = new AlcanceAdminService(reglas, excepciones, tipos, empleados, usuarioActual, alcance);
         rol(1, "admin", true);
         rol(3, "gerente", false);
         rol(4, "jefe", false);
@@ -70,37 +74,29 @@ class AlcanceAdminServiceTest {
     }
 
     @Test
-    void creaReglaValida() {
-        servicio.crearRegla(5, 11, "GESTIONA");
+    void creaReglaVeValida() {
+        servicio.crearRegla(9, 11, "VE");
         ArgumentCaptor<ReglaAlcance> c = ArgumentCaptor.forClass(ReglaAlcance.class);
         verify(reglas).save(c.capture());
-        assertEquals("supervisor", c.getValue().getResponsable().getCodigo());
+        assertEquals("noc", c.getValue().getResponsable().getCodigo());
         assertEquals("asistente", c.getValue().getRolACargo().getCodigo());
-        assertEquals(PermisoAlcance.GESTIONA, c.getValue().getPermiso());
+        assertEquals(PermisoAlcance.VE, c.getValue().getPermiso());
+    }
+
+    @Test
+    void reglaGestionaYaNoSeCrea() {
+        error("¿Quién está a cargo de quién?", () -> servicio.crearRegla(5, 11, "GESTIONA"));
     }
 
     @Test
     void rolDeSistemaRechazado() {
-        error("El administrador no participa en el alcance", () -> servicio.crearRegla(1, 9, "GESTIONA"));
         error("El administrador no participa en el alcance", () -> servicio.crearRegla(5, 1, "VE"));
     }
 
     @Test
-    void gestionaSoloParaRolesDeGestion() {
-        error("Solo los roles de gestión pueden tener personal a cargo", () -> servicio.crearRegla(9, 11, "GESTIONA"));
-        assertDoesNotThrow(() -> servicio.crearRegla(9, 11, "VE"), "VE sí puede tenerlo cualquier rol");
-    }
-
-    @Test
-    void gestionaFueraDelLimiteRechazado() {
-        error("no puede quedar a cargo", () -> servicio.crearRegla(5, 5, "GESTIONA"));
-        error("no puede quedar a cargo", () -> servicio.crearRegla(4, 3, "GESTIONA"));
-    }
-
-    @Test
     void reglaDuplicadaRechazada() {
-        when(reglas.existsByResponsableIdAndRolACargoIdAndPermiso(5, 9, PermisoAlcance.GESTIONA)).thenReturn(true);
-        error("La regla ya existe", () -> servicio.crearRegla(5, 9, "GESTIONA"));
+        when(reglas.existsByResponsableIdAndRolACargoIdAndPermiso(9, 11, PermisoAlcance.VE)).thenReturn(true);
+        error("La regla ya existe", () -> servicio.crearRegla(9, 11, "VE"));
     }
 
     @Test

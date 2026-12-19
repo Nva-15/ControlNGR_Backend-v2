@@ -65,10 +65,17 @@ Reproducen lo que hace el sistema hoy:
 
 | Rol | Gestiona |
 |---|---|
-| Director, Gerente | Todos |
-| Jefe | Supervisor (y por cadena, ver 4.3) |
+| Director | Gerente, Jefe, Supervisor, Gestor, Técnico, HD, NOC, Back Office, Asistente |
+| Gerente | Jefe, Supervisor, Gestor, Técnico, HD, NOC, Back Office, Asistente |
+| Jefe | Supervisor, Gestor, Técnico, HD, NOC, Back Office, Asistente |
 | Supervisor | Técnico de Soporte, NOC, Help Desk, Back Office |
 | Gestor | Asistente de Almacén |
+
+> Ajuste tras revisar el código: hoy la gerencia administra a **todos los rangos inferiores** (`Roles.puedeAdministrar`), por eso el Jefe arranca gestionando a todos los de abajo y no solo a los supervisores. Se recorta luego desde el panel.
+>
+> Límite fijo de seguridad: nadie gestiona al admin, a su propio rol (salvo la casilla 5.2, que llega con los horarios) ni a un rango de gerencia igual o superior al suyo, aunque se configure.
+>
+> En los reportes de asistencia, Director, Gerente y Jefe siguen viendo a todos (como hoy).
 
 > Nota: hoy `OPERATIVOS` incluye a Back Office, por eso aparece en la lista del supervisor. Se puede quitar desde el panel.
 
@@ -104,7 +111,7 @@ La migración inserta los valores de 4.1 y 4.2.
 
 ## 5. Excepciones por persona (solo el administrador)
 
-En la ficha del empleado (panel admin) se agrega una sección **"Responsabilidades"**.
+En el Panel maestro → Roles y aprobaciones se agrega la sección **"Excepciones por persona"** (solo admin). Ahí se elige el empleado y el rol que se le agrega o quita.
 
 ### 5.1 Agregar o quitar roles
 
@@ -236,7 +243,7 @@ propuestas_ajuste_saldo
 ## 10. Puntos de cambio en el código (resumen)
 
 - Nuevo `AlcanceService`, que concentra la regla: `rolesQueGestiona(empleado)`, `rolesQueVe(empleado)`, `gestiona(editor, objetivo)`, `ve(editor, objetivo)`. Considera reglas por rol, excepciones, la casilla 5.2 y suplencias vigentes.
-- Reemplaza a `ReporteAsistenciaService.rolesVisibles`, a la parte por rol de `Roles.puedeAdministrar` (el admin conserva todo) y a `SolicitudService.rolesACargo`.
+- Reemplaza a `ReporteAsistenciaService.rolesVisibles` y a `Roles.puedeAdministrar` (backend y su copia en el frontend). `SolicitudService.rolesACargo` **se mantiene**: describe a quién se aprueba y sigue saliendo de `reglas_aprobacion`.
 - `SolicitudService.puedeAprobar` y los servicios relacionados suman las suplencias.
 - `HorarioSemanalService` y su controlador: edición y publicación por fila, y filtros de lectura.
 - Panel maestro: dos secciones nuevas. Ficha de empleado: sección "Responsabilidades" (admin). Perfil: "Delegar mis funciones" (titular). Panel admin: lista de delegaciones.

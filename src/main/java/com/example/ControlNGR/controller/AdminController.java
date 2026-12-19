@@ -22,6 +22,7 @@ import java.util.Map;
 public class AdminController {
 
     private final AdminService adminService;
+    private final AlcanceAdminService alcanceAdminService;
     private final ParametroService parametroService;
     private final SaldoService saldoService;
     private final FeriadoLaboradoService feriadoLaboradoService;
@@ -36,7 +37,9 @@ public class AdminController {
     public AdminController(AdminService adminService, ParametroService parametroService, SaldoService saldoService,
                            FeriadoLaboradoService feriadoLaboradoService, VacacionesService vacacionesService,
                            UsuarioActual usuarioActual, RedService redService, FuncionTurnoService funcionTurnoService, TurnoCatalogoService turnoCatalogoService,
-                           ResumenAsistenciaService resumenAsistenciaService, AlertaAsistenciaService alertaAsistenciaService) {
+                           ResumenAsistenciaService resumenAsistenciaService, AlertaAsistenciaService alertaAsistenciaService,
+                           AlcanceAdminService alcanceAdminService) {
+        this.alcanceAdminService = alcanceAdminService;
         this.adminService = adminService;
         this.parametroService = parametroService;
         this.saldoService = saldoService;
@@ -176,6 +179,51 @@ public class AdminController {
     public ResponseEntity<?> eliminarRegla(@PathVariable("id") Integer id) {
         adminService.eliminarRegla(id);
         return ResponseEntity.ok(Map.of("success", true, "message", "Regla eliminada"));
+    }
+
+    // ---------- Alcance de responsabilidad: quién gestiona / ve a quién ----------
+    @GetMapping("/reglas-alcance")
+    public ResponseEntity<?> reglasAlcance(@RequestParam(value = "permiso", defaultValue = "GESTIONA") String permiso) {
+        return ResponseEntity.ok(alcanceAdminService.reglas(permiso));
+    }
+
+    @PostMapping("/reglas-alcance")
+    public ResponseEntity<?> crearReglaAlcance(@RequestBody Map<String, Object> body) {
+        String permiso = String.valueOf(body.getOrDefault("permiso", "GESTIONA"));
+        alcanceAdminService.crearRegla(entero(body.get("responsableId")), entero(body.get("aCargoId")), permiso);
+        return ResponseEntity.status(HttpStatus.CREATED).body(alcanceAdminService.reglas(permiso));
+    }
+
+    @DeleteMapping("/reglas-alcance/{id}")
+    public ResponseEntity<?> eliminarReglaAlcance(@PathVariable("id") Integer id) {
+        alcanceAdminService.eliminarRegla(id);
+        return ResponseEntity.ok(Map.of("success", true, "message", "Regla eliminada"));
+    }
+
+    @GetMapping("/alcance-empleados")
+    public ResponseEntity<?> alcanceEmpleados() {
+        return ResponseEntity.ok(alcanceAdminService.excepciones());
+    }
+
+    @PostMapping("/alcance-empleados")
+    public ResponseEntity<?> crearAlcanceEmpleado(@RequestBody Map<String, Object> body) {
+        alcanceAdminService.crearExcepcion(entero(body.get("empleadoId")), entero(body.get("tipoUsuarioId")),
+                String.valueOf(body.getOrDefault("permiso", "GESTIONA")), String.valueOf(body.get("efecto")));
+        return ResponseEntity.status(HttpStatus.CREATED).body(alcanceAdminService.excepciones());
+    }
+
+    @DeleteMapping("/alcance-empleados/{id}")
+    public ResponseEntity<?> eliminarAlcanceEmpleado(@PathVariable("id") Integer id) {
+        alcanceAdminService.eliminarExcepcion(id);
+        return ResponseEntity.ok(Map.of("success", true, "message", "Excepción eliminada"));
+    }
+
+    private static Integer entero(Object valor) {
+        if (valor instanceof Number n) return n.intValue();
+        if (valor instanceof String s && !s.isBlank()) {
+            try { return Integer.valueOf(s.trim()); } catch (NumberFormatException ignored) { return null; }
+        }
+        return null;
     }
 
     // ---------- Tipos de solicitud y motivos de licencia ----------

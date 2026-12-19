@@ -1,5 +1,6 @@
 package com.example.ControlNGR.repository;
 
+import org.springframework.data.jpa.repository.Modifying;
 import com.example.ControlNGR.entity.PermisoAlcance;
 import com.example.ControlNGR.entity.ReglaAlcance;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -19,4 +20,8 @@ public interface ReglaAlcanceRepository extends JpaRepository<ReglaAlcance, Inte
     boolean existsByResponsableIdAndRolACargoIdAndPermiso(Integer responsableId, Integer rolACargoId, PermisoAlcance permiso);
 
     List<ReglaAlcance> findByPermiso(PermisoAlcance permiso);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM ReglaAlcance r WHERE r.responsable.id = :id OR r.rolACargo.id = :id")
+    int borrarPorRol(@Param("id") Integer tipoUsuarioId);
 }

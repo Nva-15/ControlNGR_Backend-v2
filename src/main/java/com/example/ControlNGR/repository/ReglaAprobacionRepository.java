@@ -1,5 +1,6 @@
 package com.example.ControlNGR.repository;
 
+import org.springframework.data.jpa.repository.Modifying;
 import com.example.ControlNGR.entity.ReglaAprobacion;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -21,4 +22,11 @@ public interface ReglaAprobacionRepository extends JpaRepository<ReglaAprobacion
     List<String> rolesQueAprueba(@Param("aprobador") String rolAprobador);
 
     boolean existsBySolicitanteIdAndAprobadorId(Integer solicitanteId, Integer aprobadorId);
+
+    /** El rol aprueba a algún otro rol (tiene gente a cargo). */
+    boolean existsByAprobadorId(Integer aprobadorId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM ReglaAprobacion r WHERE r.solicitante.id = :id OR r.aprobador.id = :id")
+    int borrarPorRol(@Param("id") Integer tipoUsuarioId);
 }

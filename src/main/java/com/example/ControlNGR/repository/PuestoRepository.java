@@ -22,4 +22,6 @@ public interface PuestoRepository extends JpaRepository<Puesto, Integer> {
     /** [puestoId, empleados que lo ocupan]. */
     @Query("SELECT e.puesto.id, COUNT(e) FROM Empleado e WHERE e.puesto IS NOT NULL GROUP BY e.puesto.id")
     List<Object[]> contarEmpleados();
+
+    long countByTipoUsuarioId(Integer tipoUsuarioId);
 }

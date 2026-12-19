@@ -159,6 +159,17 @@ public class AdminController {
         return ResponseEntity.ok(adminService.tiposUsuario());
     }
 
+    @PostMapping("/tipos-usuario")
+    public ResponseEntity<?> crearTipoUsuario(@RequestBody Map<String, Object> body) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(adminService.crearTipoUsuario(body));
+    }
+
+    @DeleteMapping("/tipos-usuario/{id}")
+    public ResponseEntity<?> eliminarTipoUsuario(@PathVariable("id") Integer id) {
+        adminService.eliminarTipoUsuario(id);
+        return ResponseEntity.ok(Map.of("success", true, "message", "Rol eliminado"));
+    }
+
     @PutMapping("/tipos-usuario/{id}")
     public ResponseEntity<?> actualizarTipoUsuario(@PathVariable("id") Integer id, @RequestBody Map<String, Object> body) {
         return ResponseEntity.ok(adminService.actualizarTipoUsuario(id, body));

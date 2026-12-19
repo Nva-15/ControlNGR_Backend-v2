@@ -33,6 +33,10 @@ public class AdminService {
     private final UsuarioActual usuarioActual;
     private final HorarioSemanalService horarioSemanalService;
     private final VacacionesService vacacionesService;
+    private final PuestoRepository puestoRepository;
+    private final ReglaAlcanceRepository reglaAlcanceRepository;
+    private final AlcanceEmpleadoRepository alcanceEmpleadoRepository;
+    private final TiposAccesoCarga tiposAccesoCarga;
 
     public AdminService(SegmentoRedRepository segmentoRepository, DiaFeriadoRepository feriadoRepository,
                         DepartamentoRepository departamentoRepository, TipoUsuarioRepository tipoUsuarioRepository,
@@ -40,7 +44,9 @@ public class AdminService {
                         MotivoLicenciaRepository motivoLicenciaRepository, UsuarioRepository usuarioRepository,
                         EmpleadoRepository empleadoRepository, SaldoService saldoService,
                         UsuarioService usuarioService, UsuarioActual usuarioActual,
-                        HorarioSemanalService horarioSemanalService, VacacionesService vacacionesService) {
+                        HorarioSemanalService horarioSemanalService, VacacionesService vacacionesService,
+                        PuestoRepository puestoRepository, ReglaAlcanceRepository reglaAlcanceRepository,
+                        AlcanceEmpleadoRepository alcanceEmpleadoRepository, TiposAccesoCarga tiposAccesoCarga) {
         this.segmentoRepository = segmentoRepository;
         this.feriadoRepository = feriadoRepository;
         this.departamentoRepository = departamentoRepository;
@@ -55,6 +61,10 @@ public class AdminService {
         this.usuarioActual = usuarioActual;
         this.horarioSemanalService = horarioSemanalService;
         this.vacacionesService = vacacionesService;
+        this.puestoRepository = puestoRepository;
+        this.reglaAlcanceRepository = reglaAlcanceRepository;
+        this.alcanceEmpleadoRepository = alcanceEmpleadoRepository;
+        this.tiposAccesoCarga = tiposAccesoCarga;
     }
 
     // ==================== ASISTENCIA Y HORARIOS POR ROL ====================
@@ -339,12 +349,55 @@ public class AdminService {
         return tipoUsuarioRepository.findAllByOrderByNivelJerarquiaDesc();
     }
 
+    /**
+     * Codigo de un rol a partir de su nombre: minusculas, sin tildes, todo lo que no sea a-z0-9 pasa a "_",
+     * sin "_" repetidos ni en los extremos, maximo 20 caracteres. No se edita despues (lo usa la seguridad).
+     */
+    public static String codigoDesde(String nombre) {
+        String s = java.text.Normalizer.normalize(nombre == null ? "" : nombre, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9]+", "_")
+                .replaceAll("^_+|_+$", "");
+        if (s.length() > 20) s = s.substring(0, 20).replaceAll("_+$", "");
+        return s;
+    }
+
+    /** Crea un rol nuevo desde el panel; su codigo sale del nombre. */
+    @Transactional
+    public TipoUsuario crearTipoUsuario(Map<String, Object> d) {
+        String nombre = texto(d, "nombre") == null ? "" : texto(d, "nombre").trim();
+        String codigo = codigoDesde(nombre);
+        if (nombre.isEmpty() || codigo.isEmpty()) throw new IllegalArgumentException("El nombre del rol es obligatorio");
+        boolean existe = tipoUsuarioRepository.findAll().stream().anyMatch(t ->
+                t.getCodigo().equalsIgnoreCase(codigo) || t.getNombre().trim().equalsIgnoreCase(nombre));
+        if (existe) throw new IllegalArgumentException("Ya existe un rol con ese nombre o código");
+        TipoUsuario t = new TipoUsuario();
+        t.setCodigo(codigo);
+        t.setNombre(nombre);
+        t.setEsSistema(false);
+        t.setActivo(true);
+        if (d.containsKey("descripcion")) t.setDescripcion(texto(d, "descripcion"));
+        if (d.get("nivelJerarquia") != null) t.setNivelJerarquia(entero(d, "nivelJerarquia"));
+        if (d.get("puedeSolicitar") != null) t.setPuedeSolicitar(bool(d, "puedeSolicitar"));
+        t.setTipoAcceso(d.get("tipoAcceso") != null ? tipoAcceso(d) : com.example.ControlNGR.security.TipoAcceso.PERSONAL);
+        aplicarAsistencia(t, d.get("marcaAsistencia") != null ? bool(d, "marcaAsistencia") : null,
+                d.get("conHorario") != null ? bool(d, "conHorario") : null);
+        TipoUsuario guardado = tipoUsuarioRepository.save(t);
+        tiposAccesoCarga.recargar();
+        return guardado;
+    }
+
     /** Edita atributos de un rol existente (el codigo no se cambia porque lo usa la seguridad). */
     @Transactional
     public TipoUsuario actualizarTipoUsuario(Integer id, Map<String, Object> d) {
-        TipoUsuario t = tipoUsuarioRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Rol no encontrado"));
-        if (Boolean.TRUE.equals(t.getEsSistema())) {
-            throw new IllegalArgumentException("El rol del administrador no se puede modificar");
+        TipoUsuario t = rolEditable(id);
+        if (d.get("tipoAcceso") != null) {
+            com.example.ControlNGR.security.TipoAcceso nuevo = tipoAcceso(d);
+            if (!nuevo.esGestion() && reglaRepository.existsByAprobadorId(t.getId())) {
+                throw new IllegalArgumentException("Primero quite a quién gestiona " + t.getNombre());
+            }
+            t.setTipoAcceso(nuevo);
         }
         if (texto(d, "nombre") != null) t.setNombre(texto(d, "nombre").trim());
         if (d.containsKey("descripcion")) t.setDescripcion(texto(d, "descripcion"));
@@ -355,7 +408,43 @@ public class AdminService {
                     d.get("conHorario") != null ? bool(d, "conHorario") : null);
         }
         if (d.get("activo") != null) t.setActivo(bool(d, "activo"));
-        return tipoUsuarioRepository.save(t);
+        TipoUsuario guardado = tipoUsuarioRepository.save(t);
+        tiposAccesoCarga.recargar();
+        return guardado;
+    }
+
+    /** Elimina un rol sin personas ni puestos, junto con sus reglas de aprobacion y de alcance. */
+    @Transactional
+    public void eliminarTipoUsuario(Integer id) {
+        TipoUsuario t = rolEditable(id);
+        long personas = usuarioRepository.countByTipoUsuarioId(id);
+        if (personas > 0) {
+            throw new IllegalArgumentException("No se puede eliminar: " + personas + " persona(s) tienen este rol");
+        }
+        if (puestoRepository.countByTipoUsuarioId(id) > 0) {
+            throw new IllegalArgumentException("No se puede eliminar: el rol tiene puestos. Elimínelos o muévalos primero");
+        }
+        reglaRepository.borrarPorRol(id);
+        reglaAlcanceRepository.borrarPorRol(id);
+        alcanceEmpleadoRepository.borrarPorRol(id);
+        tipoUsuarioRepository.delete(t);
+        tiposAccesoCarga.recargar();
+    }
+
+    private TipoUsuario rolEditable(Integer id) {
+        TipoUsuario t = tipoUsuarioRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Rol no encontrado"));
+        if (Boolean.TRUE.equals(t.getEsSistema())) {
+            throw new IllegalArgumentException("El rol del administrador no se puede modificar");
+        }
+        return t;
+    }
+
+    private static com.example.ControlNGR.security.TipoAcceso tipoAcceso(Map<String, Object> d) {
+        try {
+            return com.example.ControlNGR.security.TipoAcceso.valueOf(d.get("tipoAcceso").toString().trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Tipo de acceso no válido");
+        }
     }
 
     @Transactional(readOnly = true)

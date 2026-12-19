@@ -49,7 +49,7 @@ class AlcanceServiceTest {
             t.setNivelJerarquia(e.getValue());
             return t;
         }).toList());
-        alcance = new AlcanceService(aprobacion, excepciones, tipos);
+        alcance = new AlcanceService(aprobacion, excepciones, tipos, mock(com.example.ControlNGR.repository.ReglaAlcanceRepository.class));
     }
 
     private void excepcion(int empleadoId, EfectoAlcance efecto, String... roles) {

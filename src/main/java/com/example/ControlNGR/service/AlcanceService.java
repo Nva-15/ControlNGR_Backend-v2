@@ -6,6 +6,7 @@ import com.example.ControlNGR.entity.PermisoAlcance;
 import com.example.ControlNGR.entity.TipoUsuario;
 import com.example.ControlNGR.entity.Usuario;
 import com.example.ControlNGR.repository.AlcanceEmpleadoRepository;
+import com.example.ControlNGR.repository.ReglaAlcanceRepository;
 import com.example.ControlNGR.repository.ReglaAprobacionRepository;
 import com.example.ControlNGR.repository.TipoUsuarioRepository;
 import com.example.ControlNGR.security.AccesoDenegadoException;
@@ -28,12 +29,14 @@ public class AlcanceService {
     private final ReglaAprobacionRepository aprobacionRepository;
     private final AlcanceEmpleadoRepository excepcionRepository;
     private final TipoUsuarioRepository tipoUsuarioRepository;
+    private final ReglaAlcanceRepository reglaAlcanceRepository;
 
     public AlcanceService(ReglaAprobacionRepository aprobacionRepository, AlcanceEmpleadoRepository excepcionRepository,
-                          TipoUsuarioRepository tipoUsuarioRepository) {
+                          TipoUsuarioRepository tipoUsuarioRepository, ReglaAlcanceRepository reglaAlcanceRepository) {
         this.aprobacionRepository = aprobacionRepository;
         this.excepcionRepository = excepcionRepository;
         this.tipoUsuarioRepository = tipoUsuarioRepository;
+        this.reglaAlcanceRepository = reglaAlcanceRepository;
     }
 
     /** Roles que gestiona quien tiene el rol indicado; empleadoId (puede ser null) aporta sus excepciones. */
@@ -76,6 +79,30 @@ public class AlcanceService {
             throw new AccesoDenegadoException("Solo las jefaturas consultan el dashboard de asistencia");
         }
         return rolesQueGestiona(u);
+    }
+
+    /** Roles cuyo horario publicado ve (solo mirar): reglas "Ve" del rol + agregados − quitados de la persona. */
+    public Set<String> rolesQueVe(String rol, Integer empleadoId) {
+        if (rol == null) return Set.of();
+        Set<String> roles = new HashSet<>();
+        reglaAlcanceRepository.rolesACargo(rol.toLowerCase(), PermisoAlcance.VE).forEach(r -> roles.add(r.toLowerCase()));
+        if (empleadoId != null) {
+            List<AlcanceEmpleado> propias = excepcionRepository.findByEmpleadoIdAndPermiso(empleadoId, PermisoAlcance.VE);
+            propias.stream().filter(a -> a.getEfecto() == EfectoAlcance.AGREGA)
+                    .forEach(a -> roles.add(a.getTipoUsuario().getCodigo().toLowerCase()));
+            propias.stream().filter(a -> a.getEfecto() == EfectoAlcance.QUITA)
+                    .forEach(a -> roles.remove(a.getTipoUsuario().getCodigo().toLowerCase()));
+        }
+        return Set.copyOf(roles);
+    }
+
+    /** Qué puede hacer el usuario con el horario de cada persona (se calcula una vez por petición). */
+    public VistaHorario vistaHorario(Usuario u) {
+        String rol = u.getRol() == null ? null : u.getRol().toLowerCase();
+        Integer empleadoId = empleadoId(u);
+        boolean propioRol = u.getEmpleado() != null && Boolean.TRUE.equals(u.getEmpleado().getGestionaPropioRol());
+        return new VistaHorario(Roles.esAdmin(rol), Roles.esGerencia(rol), empleadoId, rol, propioRol,
+                rolesQueGestiona(rol, empleadoId), rolesQueVe(rol, empleadoId));
     }
 
     /** Límite: nadie gestiona al admin ni a alguien de su mismo nivel jerárquico o superior. */

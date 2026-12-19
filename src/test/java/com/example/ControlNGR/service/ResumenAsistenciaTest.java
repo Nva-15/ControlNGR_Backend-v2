@@ -143,7 +143,7 @@ class ResumenAsistenciaTest {
             t.setNivelJerarquia(e.getValue());
             return t;
         }).toList());
-        AlcanceService alcance = new AlcanceService(aprobacion, mock(com.example.ControlNGR.repository.AlcanceEmpleadoRepository.class), tipos);
+        AlcanceService alcance = new AlcanceService(aprobacion, mock(com.example.ControlNGR.repository.AlcanceEmpleadoRepository.class), tipos, mock(com.example.ControlNGR.repository.ReglaAlcanceRepository.class));
         ReporteAsistenciaService servicio = new ReporteAsistenciaService(jdbc, null, null, null, parametros, null, alcance);
 
         assertNull(servicio.rolesVisibles(empleado("gerente").getUsuario()), "dirección y gerencia ven a todos");

@@ -24,4 +24,18 @@ class RolesTest {
         assertFalse(Roles.esJefatura("supervisor"));
         assertFalse(Roles.esJefatura(null));
     }
+
+    @Test
+    void equivalenciaConLasListasDeAntes() {
+        java.util.Set<String> gestion = java.util.Set.of("director", "gerente", "jefe", "supervisor", "gestor");
+        java.util.Set<String> jefatura = java.util.Set.of("director", "gerente", "jefe", "gestor");
+        java.util.Set<String> gerencia = java.util.Set.of("director", "gerente");
+        for (String r : java.util.List.of("director", "gerente", "jefe", "supervisor", "gestor", "tecnico", "hd", "noc", "bo", "asistente")) {
+            org.junit.jupiter.api.Assertions.assertEquals(gestion.contains(r), Roles.esGestion(r), r);
+            org.junit.jupiter.api.Assertions.assertEquals(jefatura.contains(r), Roles.esJefatura(r), r);
+            org.junit.jupiter.api.Assertions.assertEquals(gerencia.contains(r), Roles.esGerencia(r), r);
+            assertTrue(Roles.personal().contains(r), r);
+        }
+        assertFalse(Roles.personal().contains("admin"));
+    }
 }

@@ -39,6 +39,14 @@ public class TipoUsuario {
     @Column(name = "activo", nullable = false)
     private Boolean activo = true;
 
+    /** Qué puede hacer el rol en el sistema (reemplaza las listas fijas de roles). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tipo_acceso", nullable = false, length = 20)
+    private com.example.ControlNGR.security.TipoAcceso tipoAcceso = com.example.ControlNGR.security.TipoAcceso.PERSONAL;
+
+    public com.example.ControlNGR.security.TipoAcceso getTipoAcceso() { return tipoAcceso; }
+    public void setTipoAcceso(com.example.ControlNGR.security.TipoAcceso tipoAcceso) { this.tipoAcceso = tipoAcceso; }
+
     public Integer getId() { return id; }
     public void setId(Integer id) { this.id = id; }
 

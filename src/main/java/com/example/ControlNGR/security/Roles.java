@@ -49,16 +49,24 @@ public final class Roles {
         return ADMIN.equalsIgnoreCase(rol);
     }
 
+    /** Ve a toda la empresa (tipo de acceso Gerencia). */
     public static boolean esGerencia(String rol) {
-        return rol != null && GERENCIA.contains(rol.toLowerCase());
+        return !esAdmin(rol) && rol != null && TiposAcceso.de(rol).esGerencia();
     }
 
+    /** Administra accesos de su línea (Jefatura o más). */
     public static boolean esJefatura(String rol) {
-        return rol != null && JEFATURAS.contains(rol.toLowerCase());
+        return !esAdmin(rol) && rol != null && TiposAcceso.de(rol).esJefatura();
     }
 
+    /** Puede tener gente a cargo (Supervisión o más). */
     public static boolean esGestion(String rol) {
-        return rol != null && GESTION.contains(rol.toLowerCase());
+        return !esAdmin(rol) && rol != null && TiposAcceso.de(rol).esGestion();
+    }
+
+    /** Todos los roles de personal (todos menos admin), según el registro de tipos de acceso. */
+    public static Set<String> personal() {
+        return TiposAcceso.codigosPersonal();
     }
 
     private static String[] concat(String[] base, String extra) {

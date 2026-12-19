@@ -25,7 +25,7 @@ class AlcanceSemillaTest {
 
     @Test
     void gestionaSegunTablaEsperada() {
-        List<String> todos = new ArrayList<>(Roles.PERSONAL);
+        List<String> todos = new ArrayList<>(Roles.personal());
         todos.add(Roles.ADMIN);
         for (String e : todos) {
             for (String o : todos) {

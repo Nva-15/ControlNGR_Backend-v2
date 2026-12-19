@@ -81,7 +81,7 @@ class AlcanceServiceTest {
 
     @Test
     void adminGestionaATodos() {
-        assertEquals(Set.copyOf(Roles.PERSONAL), alcance.rolesQueGestiona("admin", null));
+        assertEquals(Set.copyOf(Roles.personal()), alcance.rolesQueGestiona("admin", null));
         assertTrue(alcance.gestiona("admin", null, "admin"));
     }
 

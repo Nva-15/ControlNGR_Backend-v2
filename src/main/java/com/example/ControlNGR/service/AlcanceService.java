@@ -43,7 +43,7 @@ public class AlcanceService {
     public Set<String> rolesQueGestiona(String rol, Integer empleadoId) {
         if (rol == null) return Set.of();
         String propio = rol.toLowerCase();
-        if (Roles.esAdmin(propio)) return Set.copyOf(Roles.PERSONAL);
+        if (Roles.esAdmin(propio)) return Set.copyOf(Roles.personal());
         Map<String, Integer> niveles = niveles();
         Set<String> roles = cadena(propio);
         if (empleadoId != null) {

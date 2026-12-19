@@ -717,6 +717,43 @@ public class HorarioSemanalService {
         return avisos;
     }
 
+    /**
+     * Días del rango que la persona tiene de descanso (semanal o por feriado): según la semana creada o, si esa
+     * fecha aún no tiene semana, según su horario base.
+     */
+    public List<LocalDate> diasDeDescanso(Integer empleadoId, LocalDate inicio, LocalDate fin) {
+        List<LocalDate> descansos = new ArrayList<>();
+        for (LocalDate fecha = inicio; !fecha.isAfter(fin); fecha = fecha.plusDays(1)) {
+            LocalDate dia = fecha;
+            String tipo = detalleRepository.findByEmpleadoIdAndFecha(empleadoId, dia)
+                    .map(HorarioSemanalDetalle::getTipoDia)
+                    .orElseGet(() -> horarioRepository.findByEmpleadoIdAndDiaSemana(empleadoId,
+                                    new HorarioSemanalDetalle(null, null, dia).getDiaSemana())
+                            .filter(h -> h.vigenteEn(dia)).map(Horario::getTipoDia).orElse(null));
+            if (TurnoSemanaDTO.DESCANSO.equals(tipo) || TurnoSemanaDTO.DESCANSO_FERIADO.equals(tipo)) {
+                descansos.add(dia);
+            }
+        }
+        return descansos;
+    }
+
+    /** Para publicar, todo día laboral debe tener su hora de entrada y de salida (si no, no puede marcar y sale falta). */
+    private void validarHorasParaPublicar(HorarioSemanal semana) {
+        Map<String, Integer> sinHoras = new java.util.TreeMap<>();
+        for (HorarioSemanalDetalle d : detalleRepository.findByHorarioSemanalId(semana.getId())) {
+            if (TurnoSemanaDTO.LABORAL.equals(d.getTipoDia()) && (d.getHoraEntrada() == null || d.getHoraSalida() == null)) {
+                sinHoras.merge(d.getEmpleado().getNombre(), 1, Integer::sum);
+            }
+        }
+        if (!sinHoras.isEmpty()) {
+            String detalle = sinHoras.entrySet().stream()
+                    .map(e -> e.getKey() + " (" + e.getValue() + (e.getValue() == 1 ? " día)" : " días)"))
+                    .collect(java.util.stream.Collectors.joining(", "));
+            throw new IllegalStateException("No se puede publicar: hay días laborales sin horario de " + detalle
+                    + ". Asígneles su turno en \"Editar semana\" o márquelos como descanso.");
+        }
+    }
+
     /** Para publicar, cada persona con la semana completa debe tener su día de descanso. */
     private void validarDescansosParaPublicar(HorarioSemanal semana) {
         Map<Integer, List<HorarioSemanalDetalle>> porPersona = new LinkedHashMap<>();
@@ -834,6 +871,7 @@ public class HorarioSemanalService {
         String anterior = semana.getEstado();
         if ("activo".equalsIgnoreCase(nuevoEstado) && !"activo".equals(anterior)) {
             validarDescansosParaPublicar(semana);
+            validarHorasParaPublicar(semana);
         }
         semana.setEstado(nuevoEstado.toLowerCase());
         horarioSemanalRepository.save(semana);

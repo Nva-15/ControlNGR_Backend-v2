@@ -1,5 +1,7 @@
 package com.example.ControlNGR.service;
 
+import com.example.ControlNGR.dto.TurnoSemanaDTO;
+
 import com.example.ControlNGR.dto.SolicitudRequestDTO;
 import com.example.ControlNGR.dto.SolicitudResponseDTO;
 import com.example.ControlNGR.entity.*;
@@ -164,6 +166,7 @@ public class SolicitudService {
         }
 
         validarSinSolapamiento(empleado.getId(), request.getFechaInicio(), request.getFechaFin(), null);
+        validarNoCaeEnDescanso(empleado, tipo, request.getFechaInicio(), request.getFechaFin());
         validarSaldoDisponible(empleado, tipo, dias, null);
 
         Solicitud solicitud = new Solicitud();
@@ -220,6 +223,10 @@ public class SolicitudService {
             throw new IllegalStateException("La solicitud ya se encuentra en estado " + nuevo);
         }
         boolean eraReservada = solicitud.estaReservada();
+        if (Solicitud.APROBADO.equals(nuevo)) {
+            // El horario pudo cambiar desde que se pidió (p. ej. se movió el descanso a ese día)
+            validarNoCaeEnDescanso(solicitud);
+        }
 
         String comentarioHistorial = comentarios;
         if (Solicitud.APROBADO.equals(nuevo) && Solicitud.PENDIENTE.equals(anterior) && solicitud.getMotivoEspera() != null) {
@@ -670,6 +677,7 @@ public class SolicitudService {
         validarDesdeHoy(inicio, fin);
         BigDecimal dias = calcularDias(inicio, fin);
         validarSinSolapamiento(editor.getId(), inicio, fin, solicitud.getId());
+        validarNoCaeEnDescanso(editor, solicitud.getTipoSolicitud(), inicio, fin);
         validarSaldoDisponible(editor, solicitud.getTipoSolicitud(), dias, solicitud.getId());
 
         // Reservada con fechas nuevas: pierde la reserva (sus días vuelven al horario) y se evalúa de nuevo
@@ -879,6 +887,28 @@ public class SolicitudService {
         if (fin.isBefore(hoy)) {
             throw new IllegalArgumentException("La fecha de fin debe ser hoy o una fecha posterior");
         }
+    }
+
+    /**
+     * Una solicitud que no exime del descanso semanal (compensación, permiso) no puede caer en un día de descanso:
+     * la semana quedaría sin su descanso obligatorio y se gastaría saldo en un día que ya era libre.
+     */
+    static void validarNoCaeEnDescanso(String tipoDiaHorario, List<LocalDate> descansos) {
+        if (descansos.isEmpty() || TurnoSemanaDTO.EXIMEN_DESCANSO.contains(tipoDiaHorario)) {
+            return;
+        }
+        String fechas = descansos.stream().map(f -> f.format(DDMM)).collect(Collectors.joining(", "));
+        throw new IllegalArgumentException((descansos.size() == 1 ? "El " + fechas + " es su día de descanso"
+                : "Los días " + fechas + " son de descanso") + ": elija días laborables.");
+    }
+
+    private void validarNoCaeEnDescanso(Solicitud solicitud) {
+        validarNoCaeEnDescanso(solicitud.getEmpleado(), solicitud.getTipoSolicitud(),
+                solicitud.getFechaInicio(), solicitud.getFechaFin());
+    }
+
+    private void validarNoCaeEnDescanso(Empleado empleado, TipoSolicitud tipo, LocalDate inicio, LocalDate fin) {
+        validarNoCaeEnDescanso(tipo.getTipoDiaHorario(), horarioSemanalService.diasDeDescanso(empleado.getId(), inicio, fin));
     }
 
     /** Dias calendario entre ambas fechas, incluidas. */

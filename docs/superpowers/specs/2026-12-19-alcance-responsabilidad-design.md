@@ -143,22 +143,30 @@ Se guarda como un campo `gestiona_propio_rol TINYINT(1) DEFAULT 0` en `empleados
 - La casilla de horario es permanente. Aprobar solicitudes en lugar del jefe solo debe pasar mientras el jefe no está.
 - Así cualquier persona puede ser suplente, no solo el supervisor de la casilla.
 
-Cómo funciona:
-- El **administrador** registra la suplencia: *titular* (el Jefe), *suplente* (un supervisor), *desde*, *hasta* y *motivo*.
-- Entre esas fechas el suplente **suma** los permisos del titular: aprobar, gestionar y ver. No pierde los suyos.
+Cómo funciona (**el propio titular delega**, sin pasar por el administrador):
+- Desde su perfil, el titular (por ejemplo, el Jefe) entra a **"Delegar mis funciones"** y elige *a quién*, *desde*, *hasta* y *motivo*.
+- **A quién puede delegar:** solo a una persona que él gestiona (en el ejemplo, uno de sus supervisores). Así nadie le pasa su rol a alguien de otra área.
+- **Duración máxima:** 30 días por delegación. Es un parámetro del sistema que el administrador puede cambiar. Si la ausencia es más larga, se registra otra delegación.
+- **Una sola delegación vigente** por titular.
+- **El titular puede cancelarla** en cualquier momento, por ejemplo si vuelve antes.
+- **El suplente no puede volver a delegar.**
+- **El administrador** ve todas las delegaciones y puede crearlas o cancelarlas. Esto sirve si el Jefe se ausenta de improviso y no alcanzó a delegar.
+- **Avisos:** al registrarse se avisa al suplente, al superior del titular (el Gerente) y al administrador. Al empezar, también se avisa a la gente del área.
+- Entre esas fechas el suplente **suma** los permisos del titular: aprobar, gestionar y ver. No pierde los suyos y el titular tampoco pierde los suyos.
 - Cuando la fecha "hasta" se cumple, se acaba sola.
 - **Límites:**
   - El suplente **no aprueba sus propias solicitudes**. Esas pasan al siguiente nivel (el Gerente).
   - No confirma ajustes de saldo propuestos por él mismo.
 - Las aprobaciones registran "aprobado por X **en suplencia de** Y".
-- Al empezar la suplencia se avisa al suplente y a la gente del área.
 
 ```
 suplencias
   id, titular_empleado_id, suplente_empleado_id,
   desde DATE, hasta DATE, motivo VARCHAR(255),
-  creado_por_usuario_id, created_at, activo
+  creado_por_usuario_id, created_at, activo, cancelado_en, cancelado_por_id
 ```
+
+Parámetro nuevo: `SUPLENCIA_MAX_DIAS` (por defecto 30).
 
 Integración: `puedeAprobar`, `rolesQueAprueba`, `notificarAprobadores` y el cálculo de alcance agregan "los roles del titular" cuando hay una suplencia vigente hoy.
 
@@ -231,7 +239,7 @@ propuestas_ajuste_saldo
 - Reemplaza a `ReporteAsistenciaService.rolesVisibles`, a la parte por rol de `Roles.puedeAdministrar` (el admin conserva todo) y a `SolicitudService.rolesACargo`.
 - `SolicitudService.puedeAprobar` y los servicios relacionados suman las suplencias.
 - `HorarioSemanalService` y su controlador: edición y publicación por fila, y filtros de lectura.
-- Panel maestro: dos secciones nuevas. Ficha de empleado: sección "Responsabilidades" y suplencias (admin).
+- Panel maestro: dos secciones nuevas. Ficha de empleado: sección "Responsabilidades" (admin). Perfil: "Delegar mis funciones" (titular). Panel admin: lista de delegaciones.
 - Saldos: propuestas y bandeja de confirmación para el Jefe.
 - Migración V25 con valores iniciales que reproducen el comportamiento actual.
 
@@ -240,7 +248,7 @@ propuestas_ajuste_saldo
 - Unitarias de `AlcanceService`: rol, agregados, quitados, cadena, casilla 5.2 y suplencia con fechas (antes, durante y después).
 - "Nada cambia al desplegar": con los valores iniciales, el alcance de cada rol es igual al actual (prueba comparativa).
 - Horario: un supervisor no puede editar ni publicar filas fuera de su alcance. Publicar valida solo sus filas. Un empleado no ve borradores.
-- Suplencia: el suplente aprueba lo del titular pero no lo suyo, y deja de poder hacerlo al terminar la fecha.
+- Suplencia: el suplente aprueba lo del titular pero no lo suyo, y deja de poder hacerlo al terminar la fecha. El titular solo delega a personas que gestiona, sin pasar el máximo de días ni tener dos vigentes. La cancelación corta el permiso de inmediato.
 - Saldos: proponer, confirmar y rechazar; no se puede proponer ni confirmar lo propio.
 - Pruebas e2e y de interfaz como en las rondas de QA anteriores.
 

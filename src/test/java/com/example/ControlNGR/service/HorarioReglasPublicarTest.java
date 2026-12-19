@@ -56,6 +56,9 @@ class HorarioReglasPublicarTest {
         when(usuarioActual.obtener()).thenReturn(Optional.of(admin));
         when(usuarioActual.requerido()).thenReturn(admin);
         ReflectionTestUtils.setField(servicio, "usuarioActual", usuarioActual);
+        AlcanceService alcance = mock(AlcanceService.class);
+        when(alcance.vistaHorario(any())).thenReturn(VistaHorario.sistema());
+        ReflectionTestUtils.setField(servicio, "alcanceService", alcance);
         semana = new HorarioSemanal(LUNES, LUNES.plusDays(6), null);
         semana.setId(5);
         semana.setEstado("borrador");

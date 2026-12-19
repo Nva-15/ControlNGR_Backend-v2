@@ -80,7 +80,10 @@ public class HorarioSemanalController {
 
             HorarioSemanalResponseDTO response = horarioSemanalService.generarSemana(request);
             logger.info("Semana generada exitosamente con ID: {}", response.getId());
-            return ResponseEntity.status(HttpStatus.CREATED).body(response);
+            // Si ya existía, se devuelve la misma semana (200) para que cada responsable arme su parte
+            return ResponseEntity.status(response.isExistente() ? HttpStatus.OK : HttpStatus.CREATED).body(response);
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             logger.error("Error al generar semana: {}", e.getMessage(), e);
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
@@ -101,7 +104,9 @@ public class HorarioSemanalController {
             @RequestParam("nuevaFechaInicio") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate nuevaFechaInicio) {
         try {
             HorarioSemanalResponseDTO response = horarioSemanalService.copiarSemana(id, nuevaFechaInicio);
-            return ResponseEntity.status(HttpStatus.CREATED).body(response);
+            return ResponseEntity.status(response.isExistente() ? HttpStatus.OK : HttpStatus.CREATED).body(response);
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -139,6 +144,8 @@ public class HorarioSemanalController {
         try {
             HorarioSemanalResponseDTO response = horarioSemanalService.obtenerPorId(id);
             return visible(response);
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         }
@@ -153,6 +160,8 @@ public class HorarioSemanalController {
         try {
             HorarioSemanalResponseDTO response = horarioSemanalService.obtenerVigente();
             return visible(response);
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         }
@@ -168,6 +177,8 @@ public class HorarioSemanalController {
         try {
             HorarioSemanalResponseDTO response = horarioSemanalService.obtenerPorFecha(fecha);
             return visible(response);
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         }
@@ -186,6 +197,8 @@ public class HorarioSemanalController {
                         .body(Map.of("error", "No hay horario semanal activo para la fecha actual"));
             }
             return ResponseEntity.ok(response);
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         }
@@ -205,6 +218,8 @@ public class HorarioSemanalController {
         try {
             HorarioSemanalResponseDTO response = horarioSemanalService.actualizarDetalle(detalleId, request);
             return ResponseEntity.ok(response);
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -223,6 +238,8 @@ public class HorarioSemanalController {
             @RequestBody TurnoSemanaDTO turno) {
         try {
             return ResponseEntity.ok(horarioService.guardarSemanaEmpleado(id, empleadoId, turno));
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -256,6 +273,8 @@ public class HorarioSemanalController {
 
             HorarioSemanalResponseDTO response = horarioSemanalService.actualizarMultiplesDetalles(detalleIds, datos);
             return ResponseEntity.ok(response);
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             logger.error("Error al actualizar múltiples detalles: {}", e.getMessage(), e);
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
@@ -278,6 +297,38 @@ public class HorarioSemanalController {
             }
             HorarioSemanalResponseDTO response = horarioSemanalService.cambiarEstado(id, nuevoEstado);
             return ResponseEntity.ok(response);
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    /**
+     * Publicar las filas de la gente a cargo del usuario (las demás siguen como están)
+     * POST /api/horarios-semanales/{id}/publicar
+     */
+    @PostMapping("/{id}/publicar")
+    public ResponseEntity<?> publicarArea(@PathVariable("id") Integer id) {
+        try {
+            return ResponseEntity.ok(horarioSemanalService.publicarArea(id));
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    /**
+     * Despublicar, desde hoy, las filas de la gente a cargo del usuario
+     * POST /api/horarios-semanales/{id}/despublicar
+     */
+    @PostMapping("/{id}/despublicar")
+    public ResponseEntity<?> despublicarArea(@PathVariable("id") Integer id) {
+        try {
+            return ResponseEntity.ok(horarioSemanalService.despublicarArea(id));
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -294,6 +345,8 @@ public class HorarioSemanalController {
         try {
             horarioSemanalService.eliminarSemana(id);
             return ResponseEntity.ok(Map.of("message", "Semana eliminada correctamente"));
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }

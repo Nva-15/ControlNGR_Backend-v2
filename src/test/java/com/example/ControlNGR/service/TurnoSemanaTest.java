@@ -70,6 +70,10 @@ class TurnoSemanaTest {
         when(feriadoRepo.findByFechaAndActivoTrue(LUNES.plusDays(6))).thenReturn(Optional.of(todosLosSantos));
         when(feriadoRepo.findByFechaBetweenAndActivoTrueOrderByFechaAsc(any(), any())).thenReturn(List.of(todosLosSantos));
         ReflectionTestUtils.setField(servicio, "diaFeriadoRepository", feriadoRepo);
+        // Sin usuario (proceso interno): la vista permite editar a todos
+        com.example.ControlNGR.security.UsuarioActual usuarioActual = mock(com.example.ControlNGR.security.UsuarioActual.class);
+        when(usuarioActual.obtener()).thenReturn(java.util.Optional.empty());
+        ReflectionTestUtils.setField(servicio, "usuarioActual", usuarioActual);
 
         semana = new HorarioSemanal(LUNES, LUNES.plusDays(6), null);
         semana.setId(5);

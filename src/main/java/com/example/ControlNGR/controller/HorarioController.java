@@ -69,6 +69,8 @@ public class HorarioController {
                                                 @RequestBody TurnoSemanaDTO turno) {
         try {
             return ResponseEntity.ok(horarioService.guardarHorarioBase(empleadoId, turno));
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -78,6 +80,8 @@ public class HorarioController {
     public ResponseEntity<?> obtenerPorId(@PathVariable("id") Integer id) {
         try {
             return ResponseEntity.ok(horarioService.obtenerPorId(id));
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(Map.of("error", e.getMessage()));
@@ -88,6 +92,8 @@ public class HorarioController {
     public ResponseEntity<?> obtenerPorEmpleado(@PathVariable("empleadoId") Integer empleadoId) {
         try {
             return ResponseEntity.ok(horarioService.obtenerPorEmpleado(empleadoId));
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(Map.of("error", e.getMessage()));
@@ -99,6 +105,8 @@ public class HorarioController {
     public ResponseEntity<?> obtenerHorarioSemanalEmpleado(@PathVariable("empleadoId") Integer empleadoId) {
         try {
             return ResponseEntity.ok(horarioService.obtenerHorarioSemanalEmpleado(empleadoId));
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(Map.of("error", e.getMessage()));
@@ -110,6 +118,8 @@ public class HorarioController {
         try {
             HorarioResponseDTO response = horarioService.crearHorario(request);
             return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
@@ -127,6 +137,8 @@ public class HorarioController {
         try {
             HorarioResponseDTO response = horarioService.crearOActualizarHorarioDia(empleadoId, diaSemana, request);
             return ResponseEntity.ok(response);
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
@@ -153,6 +165,8 @@ public class HorarioController {
                     "message", "Horario aplicado a " + request.getDias().size() + " dia(s) correctamente",
                     "horarios", response
             ));
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
@@ -171,6 +185,8 @@ public class HorarioController {
                     "message", "Horarios de semana creados correctamente",
                     "horarios", response
             ));
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
@@ -186,6 +202,8 @@ public class HorarioController {
         try {
             HorarioResponseDTO response = horarioService.actualizarHorario(id, request);
             return ResponseEntity.ok(response);
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
@@ -199,6 +217,8 @@ public class HorarioController {
         try {
             horarioService.eliminarHorario(id);
             return ResponseEntity.ok(Map.of("message", "Horario eliminado correctamente"));
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(Map.of("error", e.getMessage()));
@@ -213,6 +233,8 @@ public class HorarioController {
         try {
             horarioService.eliminarHorariosPorEmpleado(empleadoId);
             return ResponseEntity.ok(Map.of("message", "Horarios del empleado eliminados correctamente"));
+        } catch (com.example.ControlNGR.security.AccesoDenegadoException e) {
+            throw e;
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(Map.of("error", e.getMessage()));

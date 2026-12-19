@@ -57,6 +57,13 @@ public class HorarioService {
 
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
 
+    /** Solo quien edita el horario de la persona cambia su horario base. */
+    private void permitir(Integer empleadoId) {
+        if (empleadoId == null) throw new IllegalArgumentException("El empleado es requerido");
+        horarioSemanalService.validarPuedeEditar(empleadoRepository.findById(empleadoId)
+                .orElseThrow(() -> new RuntimeException("Empleado no encontrado con ID: " + empleadoId)));
+    }
+
     public List<HorarioResponseDTO> obtenerTodos() {
         return horarioRepository.findAll().stream()
                 .map(HorarioResponseDTO::new)
@@ -181,6 +188,7 @@ public class HorarioService {
     public List<HorarioResponseDTO> aplicarHorarioMultiplesDias(Integer empleadoId, List<String> dias, HorarioRequestDTO plantilla) {
         Empleado empleado = empleadoRepository.findById(empleadoId)
                 .orElseThrow(() -> new RuntimeException("Empleado no encontrado con ID: " + empleadoId));
+        horarioSemanalService.validarPuedeEditar(empleado);
         validarTieneHorario(empleado);
 
         if (empleado.getUsuario() != null && !Boolean.TRUE.equals(empleado.getUsuario().getTipoUsuario().getMarcaAsistencia())) {
@@ -221,6 +229,7 @@ public class HorarioService {
 
     @Transactional
     public HorarioResponseDTO crearHorario(HorarioRequestDTO request) {
+        permitir(request.getEmpleadoId());
         validarDiaSemana(request.getDiaSemana());
         validarTipoDia(request.getTipoDia());
 
@@ -263,6 +272,7 @@ public class HorarioService {
 
     @Transactional
     public HorarioResponseDTO crearOActualizarHorarioDia(Integer empleadoId, String diaSemana, HorarioRequestDTO request) {
+        permitir(empleadoId);
         validarDiaSemana(diaSemana);
         validarTipoDia(request.getTipoDia());
 
@@ -303,6 +313,7 @@ public class HorarioService {
     public List<HorarioResponseDTO> crearHorariosSemana(Integer empleadoId, HorarioRequestDTO plantilla) {
         Empleado empleado = empleadoRepository.findById(empleadoId)
                 .orElseThrow(() -> new RuntimeException("Empleado no encontrado con ID: " + empleadoId));
+        horarioSemanalService.validarPuedeEditar(empleado);
 
         // Validar que no sea admin (admin no tiene horarios)
         if (empleado.getUsuario() != null && !Boolean.TRUE.equals(empleado.getUsuario().getTipoUsuario().getMarcaAsistencia())) {
@@ -339,6 +350,7 @@ public class HorarioService {
     public HorarioResponseDTO actualizarHorario(Integer id, HorarioRequestDTO request) {
         Horario horario = horarioRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Horario no encontrado con ID: " + id));
+        horarioSemanalService.validarPuedeEditar(horario.getEmpleado());
 
         if (request.getDiaSemana() != null) {
             validarDiaSemana(request.getDiaSemana());
@@ -411,9 +423,10 @@ public class HorarioService {
      */
     @Transactional
     public List<HorarioResponseDTO> guardarHorarioBase(Integer empleadoId, TurnoSemanaDTO turnos) {
-        turnos.validar();
         Empleado empleado = empleadoRepository.findById(empleadoId)
                 .orElseThrow(() -> new RuntimeException("Empleado no encontrado con ID: " + empleadoId));
+        horarioSemanalService.validarPuedeEditar(empleado);
+        turnos.validar();
         validarTieneHorario(empleado);
         // Un solo "vigente desde" para toda la semana base: el indicado, el que ya tenía o, si es nuevo, hoy
         LocalDate vigencia = turnos.vigenteDesde() != null ? turnos.vigenteDesde()
@@ -492,17 +505,15 @@ public class HorarioService {
 
     @Transactional
     public void eliminarHorario(Integer id) {
-        if (!horarioRepository.existsById(id)) {
-            throw new RuntimeException("Horario no encontrado con ID: " + id);
-        }
+        Horario horario = horarioRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Horario no encontrado con ID: " + id));
+        horarioSemanalService.validarPuedeEditar(horario.getEmpleado());
         horarioRepository.deleteById(id);
     }
 
     @Transactional
     public void eliminarHorariosPorEmpleado(Integer empleadoId) {
-        if (!empleadoRepository.existsById(empleadoId)) {
-            throw new RuntimeException("Empleado no encontrado con ID: " + empleadoId);
-        }
+        permitir(empleadoId);
         horarioRepository.deleteByEmpleadoId(empleadoId);
     }
 

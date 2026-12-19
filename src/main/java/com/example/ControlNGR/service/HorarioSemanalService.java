@@ -58,6 +58,17 @@ public class HorarioSemanalService {
     @Autowired
     private com.example.ControlNGR.security.UsuarioActual usuarioActual;
 
+    @Autowired
+    private AlcanceService alcanceService;
+
+    @Autowired
+    private ReglaAprobacionRepository reglaAprobacionRepository;
+
+    @Autowired
+    private AvisoEmpleadoService avisoEmpleadoService;
+
+    private static final java.time.ZoneId LIMA = java.time.ZoneId.of("America/Lima");
+
     private static final DateTimeFormatter DDMM = DateTimeFormatter.ofPattern("dd/MM");
 
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
@@ -82,7 +93,11 @@ public class HorarioSemanalService {
         Optional<HorarioSemanal> existente = horarioSemanalRepository
                 .findByFechaInicioAndFechaFin(request.getFechaInicio(), request.getFechaFin());
         if (existente.isPresent()) {
-            throw new RuntimeException("Ya existe un horario semanal para estas fechas");
+            // Cada responsable arma su parte en la misma semana: si ya existe, se abre la existente
+            HorarioSemanalResponseDTO dto = construirResponseDTO(existente.get());
+            dto.setExistente(true);
+            dto.getAvisos().add("La semana ya existía: se abrió la existente.");
+            return dto;
         }
         logger.debug("No existe semana duplicada");
 
@@ -549,7 +564,9 @@ public class HorarioSemanalService {
         List<String> omitidos = new ArrayList<>();
         // Quiénes tenían su descanso antes de editar (no pueden perderlo)
         Set<Integer> teniaDescanso = new HashSet<>();
+        VistaHorario vista = vista();
         for (HorarioSemanalDetalle d : detalleRepository.findAllById(detalleIds)) {
+            validarPuedeEditar(vista, d.getEmpleado());
             teniaDescanso.addAll(conDescanso(d.getHorarioSemanal().getId(), List.of(d.getEmpleado().getId())));
         }
 
@@ -568,9 +585,11 @@ public class HorarioSemanalService {
                 semana = detalle.getHorarioSemanal();
             }
 
+            validarPuedeEditar(vista, detalle.getEmpleado());
             aplicarDatosADetalle(detalle, datos);
             validarDescansoFeriado(detalle);
             detalle.setOrigenTipoDia("manual");
+            registrarCambio(detalle);
             detalleRepository.save(detalle);
             empleados.add(detalle.getEmpleado().getId());
         }
@@ -594,13 +613,15 @@ public class HorarioSemanalService {
      */
     @Transactional
     public HorarioSemanalResponseDTO actualizarSemanaEmpleado(Integer semanaId, Integer empleadoId, TurnoSemanaDTO turnos) {
-        turnos.validar();
         HorarioSemanal semana = horarioSemanalRepository.findById(semanaId)
                 .orElseThrow(() -> new RuntimeException("Horario semanal no encontrado"));
         Map<String, HorarioSemanalDetalle> porFecha = new HashMap<>();
         for (HorarioSemanalDetalle d : detalleRepository.findByHorarioSemanalIdAndEmpleadoId(semanaId, empleadoId)) {
             porFecha.put(d.getFecha().toString(), d);
         }
+        // Solo quien edita el horario de la persona arma su semana
+        if (!porFecha.isEmpty()) validarPuedeEditar(porFecha.values().iterator().next().getEmpleado());
+        turnos.validar();
         int actualizados = 0;
         List<String> omitidos = new ArrayList<>();
         for (TurnoSemanaDTO.Dia dia : turnos.dias()) {
@@ -615,6 +636,7 @@ public class HorarioSemanalService {
             }
             aplicarTurno(detalle, dia);
             validarDescansoFeriado(detalle);
+            registrarCambio(detalle);
             detalleRepository.save(detalle);
             actualizados++;
         }
@@ -747,9 +769,10 @@ public class HorarioSemanalService {
     }
 
     /** Para publicar, todo día laboral debe tener su hora de entrada y de salida (si no, no puede marcar y sale falta). */
-    private void validarHorasParaPublicar(HorarioSemanal semana) {
+    private void validarHorasParaPublicar(HorarioSemanal semana, Set<Integer> empleadoIds) {
         Map<String, Integer> sinHoras = new java.util.TreeMap<>();
         for (HorarioSemanalDetalle d : detalleRepository.findByHorarioSemanalId(semana.getId())) {
+            if (!empleadoIds.contains(d.getEmpleado().getId())) continue;
             if (TurnoSemanaDTO.LABORAL.equals(d.getTipoDia()) && (d.getHoraEntrada() == null || d.getHoraSalida() == null)) {
                 sinHoras.merge(d.getEmpleado().getNombre(), 1, Integer::sum);
             }
@@ -764,9 +787,10 @@ public class HorarioSemanalService {
     }
 
     /** Para publicar, cada persona con la semana completa debe tener su día de descanso. */
-    private void validarDescansosParaPublicar(HorarioSemanal semana) {
+    private void validarDescansosParaPublicar(HorarioSemanal semana, Set<Integer> empleadoIds) {
         Map<Integer, List<HorarioSemanalDetalle>> porPersona = new LinkedHashMap<>();
         for (HorarioSemanalDetalle d : detalleRepository.findByHorarioSemanalId(semana.getId())) {
+            if (!empleadoIds.contains(d.getEmpleado().getId())) continue;
             porPersona.computeIfAbsent(d.getEmpleado().getId(), k -> new ArrayList<>()).add(d);
         }
         List<String> faltan = porPersona.values().stream().filter(HorarioSemanalService::faltaDescanso)
@@ -827,6 +851,7 @@ public class HorarioSemanalService {
     public HorarioSemanalResponseDTO actualizarDetalle(Integer detalleId, DetalleHorarioDiaDTO request) {
         HorarioSemanalDetalle detalle = detalleRepository.findById(detalleId)
                 .orElseThrow(() -> new RuntimeException("Detalle no encontrado"));
+        validarPuedeEditar(detalle.getEmpleado());
 
         // Los días reservados para una compensación se respetan
         if (detalle.esReserva()) {
@@ -868,6 +893,7 @@ public class HorarioSemanalService {
         validarDescansoFeriado(detalle);
 
         detalle.setOrigenTipoDia("manual");
+        registrarCambio(detalle);
         detalleRepository.save(detalle);
         validarDescansos(detalle.getHorarioSemanal(), List.of(detalle.getEmpleado().getId()));
         List<String> sinDescanso = revisarFaltaDescanso(detalle.getHorarioSemanal(), List.of(detalle.getEmpleado().getId()), teniaDescanso);
@@ -879,6 +905,10 @@ public class HorarioSemanalService {
 
     @Transactional
     public HorarioSemanalResponseDTO cambiarEstado(Integer id, String nuevoEstado) {
+        if (!esGerenciaOSistema()) {
+            throw new com.example.ControlNGR.security.AccesoDenegadoException(
+                    "Solo la gerencia cambia el estado de toda la semana: use Publicar mi área");
+        }
         HorarioSemanal semana = horarioSemanalRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Horario semanal no encontrado"));
 
@@ -892,8 +922,10 @@ public class HorarioSemanalService {
         List<HorarioSemanalDetalle> filas = detalleRepository.findByHorarioSemanalId(semana.getId());
         if ("activo".equalsIgnoreCase(nuevoEstado)) {
             if (!"activo".equals(anterior)) {
-                validarDescansosParaPublicar(semana);
-                validarHorasParaPublicar(semana);
+                Set<Integer> todos = new HashSet<>();
+                filas.forEach(d -> todos.add(d.getEmpleado().getId()));
+                validarDescansosParaPublicar(semana, todos);
+                validarHorasParaPublicar(semana, todos);
             }
             // Publicar toda la semana: se publican todas las filas que faltaban
             Usuario quien = usuarioActual.obtener().orElse(null);
@@ -916,6 +948,111 @@ public class HorarioSemanalService {
         return construirResponseDTO(semana);
     }
 
+    // ==================== PUBLICAR POR ÁREA ====================
+
+    /**
+     * Publica las filas de la gente a cargo del usuario que aún no están publicadas. Valida descansos y horas
+     * solo de esas personas: el resto de la semana puede seguir en borrador.
+     */
+    @Transactional
+    public HorarioSemanalResponseDTO publicarArea(Integer semanaId) {
+        HorarioSemanal semana = horarioSemanalRepository.findById(semanaId)
+                .orElseThrow(() -> new RuntimeException("Horario semanal no encontrado"));
+        Usuario quien = usuarioActual.requerido();
+        VistaHorario vista = alcanceService.vistaHorario(quien);
+        List<HorarioSemanalDetalle> nuevas = detalleRepository.findByHorarioSemanalId(semanaId).stream()
+                .filter(d -> !Boolean.TRUE.equals(d.getPublicado()) && vista.edita(d.getEmpleado())).toList();
+        if (nuevas.isEmpty()) {
+            throw new IllegalStateException("No hay horarios de su área por publicar en esta semana");
+        }
+        Set<Integer> personas = new LinkedHashSet<>();
+        nuevas.forEach(d -> personas.add(d.getEmpleado().getId()));
+        validarDescansosParaPublicar(semana, personas);
+        validarHorasParaPublicar(semana, personas);
+
+        LocalDateTime ahora = LocalDateTime.now();
+        nuevas.forEach(d -> d.publicar(quien, ahora));
+        detalleRepository.saveAll(nuevas);
+        actualizarEstadoDerivado(semana);
+        // Al confirmarse: se aprueban las reservas de los días ya publicados y se revisan las compensaciones en espera
+        eventos.publishEvent(new HorarioSemanalEvento(HorarioSemanalEvento.Tipo.PUBLICADA, semana.getId(),
+                semana.getFechaInicio(), semana.getFechaFin(), List.of()));
+        avisarPublicacionPropioRol(quien, vista, semana, nuevas);
+        return construirResponseDTO(semana);
+    }
+
+    /** Despublica, desde hoy, las filas de la gente a cargo del usuario. Los días pasados quedan publicados. */
+    @Transactional
+    public HorarioSemanalResponseDTO despublicarArea(Integer semanaId) {
+        HorarioSemanal semana = horarioSemanalRepository.findById(semanaId)
+                .orElseThrow(() -> new RuntimeException("Horario semanal no encontrado"));
+        VistaHorario vista = alcanceService.vistaHorario(usuarioActual.requerido());
+        LocalDate hoy = LocalDate.now(LIMA);
+        List<HorarioSemanalDetalle> filas = detalleRepository.findByHorarioSemanalId(semanaId).stream()
+                .filter(d -> Boolean.TRUE.equals(d.getPublicado()) && !d.getFecha().isBefore(hoy)
+                        && vista.edita(d.getEmpleado())).toList();
+        if (filas.isEmpty()) {
+            throw new IllegalStateException("No hay horarios de su área publicados desde hoy en esta semana");
+        }
+        filas.forEach(HorarioSemanalDetalle::despublicar);
+        detalleRepository.saveAll(filas);
+        actualizarEstadoDerivado(semana);
+        return construirResponseDTO(semana);
+    }
+
+    /**
+     * Quien arma el horario de su propio rol (casilla del administrador) avisa a los responsables de ese rol
+     * cuando publica filas de sus pares.
+     */
+    private void avisarPublicacionPropioRol(Usuario quien, VistaHorario vista, HorarioSemanal semana,
+                                            List<HorarioSemanalDetalle> publicadas) {
+        if (!vista.propioRol() || vista.rol() == null || vista.gestiona().contains(vista.rol())) return;
+        boolean dePares = publicadas.stream().anyMatch(d -> vista.rol().equalsIgnoreCase(d.getEmpleado().getRol()));
+        if (!dePares) return;
+        try {
+            String nombre = quien.getEmpleado() != null ? quien.getEmpleado().getNombre() : quien.getUsername();
+            String rolNombre = quien.getTipoUsuario() != null && quien.getTipoUsuario().getNombre() != null
+                    ? quien.getTipoUsuario().getNombre() : vista.rol();
+            String mensaje = nombre + " publicó el horario de " + rolNombre + " para la semana " + semana.getNombre() + ".";
+            List<String> responsables = reglaAprobacionRepository.rolesAprobadores(vista.rol());
+            if (responsables.isEmpty()) return;
+            for (Empleado responsable : empleadoRepository.findActivosPorRoles(responsables)) {
+                if (Objects.equals(responsable.getId(), vista.empleadoId())) continue;
+                avisoEmpleadoService.avisar(responsable, null, "Horario publicado", mensaje);
+            }
+        } catch (Exception e) {
+            logger.warn("No se pudo avisar la publicación del horario {}: {}", semana.getId(), e.getMessage());
+        }
+    }
+
+    // ==================== PERMISOS ====================
+
+    private VistaHorario vista() {
+        return usuarioActual.obtener().map(u -> alcanceService.vistaHorario(u)).orElse(VistaHorario.sistema());
+    }
+
+    /** Solo quien edita el horario de la persona puede cambiarlo (ver {@link VistaHorario#edita}). */
+    public void validarPuedeEditar(Empleado empleado) {
+        validarPuedeEditar(vista(), empleado);
+    }
+
+    private static void validarPuedeEditar(VistaHorario vista, Empleado empleado) {
+        if (!vista.edita(empleado)) {
+            throw new com.example.ControlNGR.security.AccesoDenegadoException(
+                    "No puede modificar el horario de " + empleado.getNombre() + ": no está a su cargo");
+        }
+    }
+
+    /** Dirección, gerencia, admin o un proceso interno (sin usuario). */
+    private boolean esGerenciaOSistema() {
+        return usuarioActual.obtener().map(u -> com.example.ControlNGR.security.Roles.esAdmin(u.getRol())
+                || com.example.ControlNGR.security.Roles.esGerencia(u.getRol())).orElse(true);
+    }
+
+    private void registrarCambio(HorarioSemanalDetalle detalle) {
+        detalle.registrarCambio(usuarioActual.obtener().orElse(null), LocalDateTime.now());
+    }
+
     /**
      * El estado de la semana se deriva de sus filas: "activo" si tiene al menos una publicada y "borrador" si no.
      * Una semana histórica no cambia.
@@ -931,8 +1068,11 @@ public class HorarioSemanalService {
         HorarioSemanal semana = horarioSemanalRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Horario semanal no encontrado"));
 
-        if (!"borrador".equals(semana.getEstado())) {
-            throw new RuntimeException("Solo se pueden eliminar semanas en estado 'borrador'");
+        if (!esGerenciaOSistema()) {
+            throw new com.example.ControlNGR.security.AccesoDenegadoException("Solo la gerencia elimina la semana completa");
+        }
+        if (detalleRepository.countByHorarioSemanalIdAndPublicadoTrue(id) > 0) {
+            throw new IllegalStateException("No se puede eliminar: hay horarios publicados en esta semana. Despublíquelos primero.");
         }
 
         // Las compensaciones reservadas en esta semana vuelven a la sala de espera (al confirmarse)

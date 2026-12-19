@@ -33,6 +33,11 @@ public class HorarioSemanalResponseDTO {
     private java.util.Map<String, String> feriados = new java.util.LinkedHashMap<>();
     /** Mensajes tras editar: días reservados que no se cambiaron y días bajo la cobertura mínima. */
     private List<String> avisos = new java.util.ArrayList<>();
+
+    /** La semana ya existía: se abrió la existente en lugar de crear otra. */
+    private boolean existente;
+    public boolean isExistente() { return existente; }
+    public void setExistente(boolean existente) { this.existente = existente; }
     public List<String> getAvisos() { return avisos; }
     public void setAvisos(List<String> avisos) { this.avisos = avisos; }
 

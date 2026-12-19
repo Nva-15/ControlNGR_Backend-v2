@@ -269,3 +269,35 @@ propuestas_ajuste_saldo
 6. Decisión B.
 
 Cada etapa se despliega por separado, con su respaldo previo de la base de datos.
+
+---
+
+## Anexo (2026-12-19): una sola tabla "¿Quién está a cargo de quién?"
+
+Decidido con el usuario después de desplegar la etapa 1. **Reemplaza la sección 4.1** (la tabla GESTIONA separada) y ajusta el punto 3.2.
+
+1. **Una sola tabla.** `reglas_aprobacion` pasa a llamarse en pantalla **"¿Quién está a cargo de quién?"** y es la única fuente:
+   - **Aprueba:** solo la línea directa, como hasta hoy (el Jefe aprueba a los Supervisores).
+   - **Gestiona** (editar, administrar, reportes, saldos): la línea directa **y todo lo que cuelga de ella** (cadena).
+   - Se eliminan las filas GESTIONA de `reglas_alcance` y la sección "¿Quién gestiona a quién?" del panel. Las filas VE se conservan para la etapa de horarios.
+   - Las **excepciones por persona** siguen igual y se aplican después de la cadena.
+2. **Organigrama:**
+   ```
+   Director (100) → Gerente (90) → Jefe (80) → Supervisor (60) → Técnico, HD, NOC, BO (10)
+                                 → Gestor (80) → Asistente de Almacén (10)
+   ```
+   El Gestor sube a **nivel 80**, igual que el Jefe: está a cargo de Almacén y de la apertura de tiendas.
+3. **Límite de seguridad por nivel** (`tipos_usuario.nivel_jerarquia`, editable en el panel): nadie gestiona a alguien de **su mismo nivel o superior**, ni al admin. Reemplaza al rango fijo del código.
+4. **Jefe y Gestor son pares; cada uno ve solo su línea.** La "gerencia" que ve a toda la empresa queda en **Director y Gerente**.
+
+   | Poder | Antes | Ahora |
+   |---|---|---|
+   | Ver a todos en reportes y saldos | Director, Gerente, Jefe | Director, Gerente |
+   | Ver cualquier solicitud | Director, Gerente, Jefe | Director, Gerente. El resto: su línea |
+   | Asignar rol o puesto y registrar empleados | Director, Gerente, Jefe, Supervisor | Quien gestiona ese rol |
+   | Usuario y contraseña (accesos) | Director, Gerente, Jefe | Director, Gerente, Jefe y Gestor, solo sobre su línea |
+5. **Resultado con los datos actuales:**
+   - Director y Gerente gestionan a todos los de abajo.
+   - Jefe: Supervisor, Técnico, HD, NOC, BO.
+   - Gestor: Asistente.
+   - Supervisor: Técnico, HD, NOC, BO.

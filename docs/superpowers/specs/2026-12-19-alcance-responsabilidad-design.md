@@ -301,3 +301,11 @@ Decidido con el usuario después de desplegar la etapa 1. **Reemplaza la secció
    - Jefe: Supervisor, Técnico, HD, NOC, BO.
    - Gestor: Asistente.
    - Supervisor: Técnico, HD, NOC, BO.
+
+## Anexo (2026-12-19): ajustes para el horario por partes
+
+- **Reemplaza la tabla 4.2:** Soporte (Técnico), Help Desk, NOC y Back Office trabajan en conjunto. Cada uno ve el horario **publicado** de los cuatro. Asistente de Almacén sigue viendo solo a Asistente.
+- Despublicar afecta solo desde hoy: los días pasados quedan publicados.
+- Eliminar la semana completa: director, gerente o admin, y solo si no hay nadie publicado.
+- Crear o copiar una semana que ya existe abre la existente, con un aviso.
+- La casilla "arma el horario de su propio rol" se activa en el Panel maestro (Roles y aprobaciones), no en la ficha.

@@ -14,11 +14,19 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-19-alcance-responsabilidad-design.md`, secciones 3.1, 4.2, 5.1, 5.2 y 7, con el anexo "una sola tabla".
 
+**Decisiones confirmadas por el usuario (2026-12-19):**
+- Despublicar afecta solo desde hoy.
+- Eliminar la semana: gerencia y admin, sin filas publicadas.
+- Si la semana ya existe, se abre la existente.
+- Soporte, HD, NOC y Back Office ven el horario publicado entre sí.
+- La casilla "propio rol" va en el Panel maestro.
+
 ## Global Constraints
 
 - Se trabaja en `main` y se hacen commits **solo** como Nva-15, sin trailers: `git -c user.name=Nva-15 -c user.email=157530865+Nva-15@users.noreply.github.com commit -m "..."`.
 - Las pruebas necesitan la BD: `sh /tmp/claude-0/s/015636929801/scratchpad/db_up.sh`, luego `DB_HOST=127.0.0.1 DB_PORT=3307 DB_USER=root DB_PASSWORD=test JWT_SECRET=$(openssl rand -hex 32) ./gradlew test`.
 - La migración es `V27__horario_publicado_por_partes.sql`. Las filas de semanas `activo` o `historico` quedan con `publicado = 1`; las de `borrador`, con `publicado = 0`.
+- Reglas VE iniciales: `tecnico`, `hd`, `noc` y `bo` ven a {tecnico, hd, noc, bo}; `asistente` ve a `asistente`.
 - "Gestiona" sale de `AlcanceService` (cadena de "¿Quién está a cargo de quién?" más excepciones y límite por nivel). **No** se crea otra regla de "a cargo".
 - Reglas fijas:
   - **Edita** una fila: admin; quien gestiona el rol de esa persona; o quien tiene la casilla "propio rol" y la persona es de su mismo rol (él incluido).
@@ -53,7 +61,7 @@
 
 1. **Supervisor publica con el horario de otra área incompleto** (otro técnico de NOC sin descanso, pero NOC no es suyo). Debe publicar igual: solo valida a su gente. → Tarea 3 (`publicarValidaSoloSuArea`).
 2. **Despublicar una semana en curso.** Los días ya pasados siguen publicados y la asistencia del lunes no se recalcula como "sin horario". → Tarea 3 (`despublicarSoloDesdeHoy`).
-3. **Técnico abre la semana:** ve su fila y las de NOC y HD publicadas. No ve los borradores ni las filas de Back Office. → Tarea 4 (`tecnicoVeSuFilaYLasQueVe`).
+3. **Técnico abre la semana:** ve su fila y las de NOC, HD y Back Office publicadas. No ve los borradores ni las filas de Asistente de Almacén. → Tarea 4 (`tecnicoVeSuFilaYLasQueVe`).
 4. **Supervisor con la casilla "propio rol"** edita la fila de otro supervisor y la suya, y al publicar le llega un aviso al Jefe. Sin la casilla → 403. → Tarea 3 (`propioRolEditaYAvisa`).
 5. **Reserva de compensación en una semana publicada por partes.** La reserva se aprueba cuando la fila de esa persona se publica, aunque el resto de la semana siga en borrador. → Tarea 1 (`todosLosDiasPublicadosMiraLaFila`) y Tarea 7 (e2e).
 
@@ -68,6 +76,7 @@ Se despliega por sí sola sin cambios visibles: el menú "Estado" actual sigue f
   - En `horarios_semanales_detalle`: `publicado TINYINT(1) NOT NULL DEFAULT 0`, `publicado_por_id INT NULL`, `publicado_en DATETIME NULL`, `modificado_por_id INT NULL`, `modificado_en DATETIME NULL`. FK de `publicado_por_id` y `modificado_por_id` a `usuarios(id)` con `ON DELETE SET NULL` (el admin no es empleado). Índice `idx_detalle_fecha_publicado (fecha, publicado)`.
   - `UPDATE horarios_semanales_detalle d JOIN horarios_semanales s ON s.id = d.horario_semanal_id SET d.publicado = 1 WHERE s.estado IN ('activo','historico');`
   - En `empleados`: `gestiona_propio_rol TINYINT(1) NOT NULL DEFAULT 0`.
+  - Reglas VE (decisión del usuario, 2026-12-19): Soporte (`tecnico`), `hd`, `noc` y `bo` trabajan en conjunto, así que cada uno ve el horario publicado de los cuatro. `INSERT IGNORE INTO reglas_alcance (tipo_usuario_responsable_id, tipo_usuario_a_cargo_id, permiso)` con todos los pares de {tecnico, hd, noc, bo} × {tecnico, hd, noc, bo} y permiso `'VE'` (la restricción única evita duplicados). `asistente → asistente` se queda como está.
 - Modify: `entity/HorarioSemanalDetalle.java`
   - Campos `Boolean publicado = false`, `Usuario publicadoPor` (LAZY), `LocalDateTime publicadoEn`, `Usuario modificadoPor` (LAZY), `LocalDateTime modificadoEn`.
   - Métodos `void publicar(Usuario por, LocalDateTime en)`, `void despublicar()` y `void registrarCambio(Usuario por, LocalDateTime en)`.
@@ -126,8 +135,8 @@ Se despliega por sí sola sin cambios visibles: el menú "Estado" actual sigue f
 - Produces: `AlcanceService.vistaHorario(Usuario)`, `AlcanceService.rolesQueVe(String, Integer)` y el record `VistaHorario` con los métodos de arriba.
 
 - [ ] **Step 1: Pruebas que fallan**
-  - `tecnicoVeNocYHdNoBo`: reglas VE `tecnico→{tecnico,noc,hd}`. Entonces `vePublicado(noc)` es true, `vePublicado(bo)` es false, `veBorrador(noc)` es false y `edita(propio)` es false.
-  - `excepcionVeAgregaYQuita`: AGREGA `bo`, QUITA `hd` → ve = {tecnico, noc, bo}.
+  - `tecnicoVeSuAreaNoAlmacen`: reglas VE `tecnico→{tecnico,hd,noc,bo}`. Entonces `vePublicado(bo)` es true, `vePublicado(asistente)` es false, `veBorrador(noc)` es false y `edita(propio)` es false.
+  - `excepcionVeAgregaYQuita`: con reglas `tecnico→{tecnico,hd,noc,bo}`, AGREGA `asistente` y QUITA `hd` → ve = {tecnico, noc, bo, asistente}.
   - `supervisorEditaTecnicoNoSupervisor`.
   - `propioRolEditaSuRolYASiMismo`: supervisor con `gestionaPropioRol=true` → `edita(otroSupervisor)` y `edita(siMismo)` son true, y `edita(jefe)` es false.
   - `gerenteVeTodoEnBorradorPeroNoEditaDirector`.
@@ -206,7 +215,7 @@ Se despliega por sí sola sin cambios visibles: el menú "Estado" actual sigue f
 - Produces: los campos de DTO `editable`, `publicado` (empleado), `publicado` (día), `porPublicar`, `puedeCambiarEstado` y `puedeEliminar`. La Tarea 6 los lee con esos nombres.
 
 - [ ] **Step 1: Pruebas que fallan**
-  - `tecnicoVeSuFilaYLasQueVe`: semana con técnico propio (publicado), NOC (publicado), NOC2 (borrador) y BO (publicado). El técnico recibe [propio, NOC], con `editable = false`.
+  - `tecnicoVeSuFilaYLasQueVe`: semana con técnico propio (publicado), NOC (publicado), NOC2 (borrador), BO (publicado) y asistente (publicado). El técnico recibe [propio, NOC, BO], con `editable = false`.
   - `supervisorVeBorradoresDeSuLinea`: recibe los técnicos en borrador con `editable = true`. No recibe a otro supervisor.
   - `gerenteVeTodo`: recibe todas las filas, incluido el director.
   - `porPublicarCuentaSoloEditables`.
@@ -273,7 +282,8 @@ Se despliega por sí sola sin cambios visibles: el menú "Estado" actual sigue f
 - [ ] **Step 1: e2e (API)**
   - Migración: las filas de semanas activas quedaron con `publicado=1` (conteo por SQL antes y después de V27).
   - Joel (supervisor) publica su área: Eli queda publicada y la fila del Jefe no. Editar la fila del Jefe → 403.
-  - Eli (técnico) solo ve las filas publicadas de técnico, NOC y HD, más la suya.
+  - Reglas VE sembradas: `tecnico`, `hd`, `noc` y `bo` ven a los cuatro (consulta SQL).
+  - Eli (técnico) solo ve las filas publicadas de técnico, HD, NOC y BO, más la suya; no ve asistentes.
   - El Jefe ve en borrador a Joel y a Eli. El Gerente ve todo.
   - Supervisor con la casilla (activada por el panel): edita y publica a otro supervisor, y aparece un aviso para el Jefe en `avisos_empleado`.
   - Reserva de compensación: queda aprobada al publicar la fila de esa persona.
@@ -282,7 +292,7 @@ Se despliega por sí sola sin cambios visibles: el menú "Estado" actual sigue f
   - Asistencia: marcar con fila publicada usa el turno semanal; con la fila en borrador usa el horario base.
 - [ ] **Step 2: UI.**
   - El supervisor ve "Publicar mi área (N)" y la insignia "Sin publicar".
-  - El técnico no ve el menú "Estado" ni filas de BO.
+  - El técnico no ve el menú "Estado" ni filas de asistentes, pero sí las de BO publicadas.
   - El panel muestra la sección "Ve" y "Arman el horario de su propio rol".
   - No hay errores JS.
 - [ ] **Step 3:**

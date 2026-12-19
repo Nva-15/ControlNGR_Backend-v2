@@ -51,7 +51,15 @@ public class AuthController {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(Map.of("error",
                     "Demasiados intentos fallidos. Por seguridad, espere " + bloqueado + " minuto(s) e intente de nuevo."));
         }
-        Optional<Usuario> usuarioOpt = usuarioService.autenticar(username, authRequest.getPassword());
+        Optional<Usuario> usuarioOpt;
+        try {
+            usuarioOpt = usuarioService.autenticar(username, authRequest.getPassword());
+        } catch (com.example.ControlNGR.security.CuentaInactivaException e) {
+            // La contraseña es correcta: no es un intento de adivinarla, no cuenta para el bloqueo
+            logger.warn("Ingreso de cuenta inactiva: {}", username);
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Credenciales inválidas o usuario inactivo"));
+        }
         if (usuarioOpt.isEmpty()) {
             limiteIntentos.registrarFallo(username);
             logger.warn("Credenciales invalidas para: {}", username);

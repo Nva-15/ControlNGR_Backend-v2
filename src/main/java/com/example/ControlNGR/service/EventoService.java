@@ -56,7 +56,7 @@ public class EventoService {
         }
 
         Evento evento = new Evento();
-        evento.setTitulo(request.getTitulo());
+        evento.setTitulo(normalizarTitulo(request.getTitulo()));
         evento.setDescripcion(request.getDescripcion());
         evento.setTipoEvento(TipoEvento.valueOf(request.getTipoEvento()));
         evento.setFechaInicio(request.getFechaInicio());
@@ -73,12 +73,14 @@ public class EventoService {
             evento.setRolesVisiblesList(request.getRolesVisibles());
         }
 
+        List<String> opciones = TipoEvento.ENCUESTA.equals(evento.getTipoEvento())
+                ? normalizarOpciones(request.getOpciones()) : List.of();
         Evento savedEvento = eventoRepository.save(evento);
 
         // Agregar opciones si es encuesta
-        if (TipoEvento.ENCUESTA.equals(evento.getTipoEvento()) && request.getOpciones() != null) {
+        if (TipoEvento.ENCUESTA.equals(evento.getTipoEvento())) {
             int orden = 0;
-            for (String textoOpcion : request.getOpciones()) {
+            for (String textoOpcion : opciones) {
                 OpcionEvento opcion = new OpcionEvento(textoOpcion, orden++);
                 savedEvento.addOpcion(opcion);
             }
@@ -104,7 +106,7 @@ public class EventoService {
             throw new RuntimeException("Sin permisos para editar eventos");
         }
 
-        evento.setTitulo(request.getTitulo());
+        evento.setTitulo(normalizarTitulo(request.getTitulo()));
         evento.setDescripcion(request.getDescripcion());
         evento.setFechaInicio(request.getFechaInicio());
         evento.setFechaFin(request.getFechaFin());
@@ -119,9 +121,10 @@ public class EventoService {
 
         // Actualizar opciones si es encuesta
         if (TipoEvento.ENCUESTA.equals(evento.getTipoEvento()) && request.getOpciones() != null) {
+            List<String> opciones = normalizarOpciones(request.getOpciones());
             evento.getOpciones().clear();
             int orden = 0;
-            for (String textoOpcion : request.getOpciones()) {
+            for (String textoOpcion : opciones) {
                 OpcionEvento opcion = new OpcionEvento(textoOpcion, orden++);
                 evento.addOpcion(opcion);
             }
@@ -463,6 +466,29 @@ public class EventoService {
      * Enlace opcional del evento: vacio = sin enlace. Solo se aceptan direcciones http(s) completas
      * (evita enlaces "javascript:" u otros esquemas peligrosos).
      */
+    /** Título sin espacios sobrantes; obligatorio y de hasta 200 caracteres. */
+    static String normalizarTitulo(String titulo) {
+        String t = titulo == null ? "" : titulo.trim();
+        if (t.isEmpty()) throw new IllegalArgumentException("Indique el título del evento");
+        if (t.length() > 200) throw new IllegalArgumentException("El título admite hasta 200 caracteres");
+        return t;
+    }
+
+    /** Opciones de una encuesta: sin vacías ni repetidas, al menos dos y de hasta 500 caracteres cada una. */
+    static List<String> normalizarOpciones(List<String> opciones) {
+        List<String> limpias = new java.util.ArrayList<>();
+        java.util.Set<String> vistas = new java.util.HashSet<>();
+        for (String o : opciones == null ? List.<String>of() : opciones) {
+            String t = o == null ? "" : o.trim();
+            if (t.isEmpty()) continue;
+            if (t.length() > 500) throw new IllegalArgumentException("Cada opción admite hasta 500 caracteres");
+            if (!vistas.add(t.toLowerCase())) throw new IllegalArgumentException("La opción \"" + t + "\" está repetida");
+            limpias.add(t);
+        }
+        if (limpias.size() < 2) throw new IllegalArgumentException("Una encuesta necesita al menos dos opciones");
+        return limpias;
+    }
+
     static String normalizarEnlace(String enlace) {
         if (enlace == null || enlace.isBlank()) return null;
         String e = enlace.trim();

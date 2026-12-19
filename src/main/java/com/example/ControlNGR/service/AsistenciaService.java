@@ -67,6 +67,16 @@ public class AsistenciaService {
      *   <li>Si el dia es feriado, se abonan automaticamente los dias de compensacion.</li>
      * </ul>
      */
+    /** Minutos mínimos entre la entrada y la salida (evita marcar la salida por un doble toque). */
+    static final int MINUTOS_MINIMOS_SALIDA = 1;
+
+    static void validarSalida(LocalDateTime entrada, LocalDateTime ahora) {
+        if (ahora.isBefore(entrada.plusMinutes(MINUTOS_MINIMOS_SALIDA))) {
+            throw new IllegalStateException("Acaba de registrar su entrada (" + entrada.toLocalTime().withNano(0)
+                    + "). Para marcar la salida espere al menos " + MINUTOS_MINIMOS_SALIDA + " minuto.");
+        }
+    }
+
     @Transactional
     public AsistenciaResponseDTO registrarAsistencia(AsistenciaRequestDTO request, String ipCliente) {
         Empleado empleado = usuarioActual.empleadoRequerido();
@@ -126,6 +136,7 @@ public class AsistenciaService {
             if (asistencia.getHoraSalida() != null) {
                 throw new RuntimeException("Ya se registró salida para hoy");
             }
+            validarSalida(LocalDateTime.of(asistencia.getFecha(), asistencia.getHoraEntrada()), ahora);
             asistencia.setHoraSalida(hora);
             asistencia.setIpSalida(ipCliente);
             asistencia.setMetodoSalida(verificacion.metodo());

@@ -71,9 +71,11 @@ class DepartamentoInactivoTest {
 
     @Test
     void empleadoInactivoSigueConElMensajeGeneral() {
+        // El controlador responde el mensaje general; la excepción solo indica que la clave era correcta
         depto.setActivo(false);
         usuario.getEmpleado().setActivo(false);
-        assertTrue(servicio.autenticar("ana", "clave-correcta").isEmpty());
+        assertThrows(com.example.ControlNGR.security.CuentaInactivaException.class,
+                () -> servicio.autenticar("ana", "clave-correcta"));
     }
 
     @Test

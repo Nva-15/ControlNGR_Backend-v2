@@ -33,20 +33,23 @@ public class HorarioSemanalController {
     @Autowired
     private HorarioService horarioService;
 
-    // ==================== TEST ====================
+    // ==================== BORRADORES ====================
 
-    /**
-     * Endpoint de prueba para verificar que el controlador funciona
-     * GET /api/horarios-semanales/test
-     */
-    @GetMapping("/test")
-    public ResponseEntity<?> test() {
-        logger.info("Endpoint de prueba llamado");
-        return ResponseEntity.ok(Map.of(
-                "status", "ok",
-                "message", "El controlador de horarios semanales funciona correctamente",
-                "timestamp", java.time.LocalDateTime.now().toString()
-        ));
+    /** Las semanas en borrador solo las ven gestión y el admin; el resto del personal, solo las publicadas. */
+    private boolean veBorradores() {
+        String rol = usuarioActual.obtener().map(com.example.ControlNGR.entity.Usuario::getRol).orElse(null);
+        return com.example.ControlNGR.security.Roles.esGestion(rol) || com.example.ControlNGR.security.Roles.esAdmin(rol);
+    }
+
+    private static boolean esBorrador(HorarioSemanalResponseDTO semana) {
+        return "borrador".equalsIgnoreCase(semana.getEstado());
+    }
+
+    private ResponseEntity<?> visible(HorarioSemanalResponseDTO semana) {
+        if (esBorrador(semana) && !veBorradores()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "El horario de esa semana aún no se publica"));
+        }
+        return ResponseEntity.ok(semana);
     }
 
     // ==================== CREAR ====================
@@ -115,6 +118,9 @@ public class HorarioSemanalController {
         try {
             logger.info("Listando todas las semanas de horarios");
             List<HorarioSemanalResponseDTO> semanas = horarioSemanalService.obtenerTodas();
+            if (!veBorradores()) {
+                semanas = semanas.stream().filter(s -> !esBorrador(s)).toList();
+            }
             logger.info("Se encontraron {} semanas", semanas.size());
             return ResponseEntity.ok(semanas);
         } catch (Exception e) {
@@ -132,7 +138,7 @@ public class HorarioSemanalController {
     public ResponseEntity<?> obtenerPorId(@PathVariable("id") Integer id) {
         try {
             HorarioSemanalResponseDTO response = horarioSemanalService.obtenerPorId(id);
-            return ResponseEntity.ok(response);
+            return visible(response);
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         }
@@ -146,7 +152,7 @@ public class HorarioSemanalController {
     public ResponseEntity<?> obtenerVigente() {
         try {
             HorarioSemanalResponseDTO response = horarioSemanalService.obtenerVigente();
-            return ResponseEntity.ok(response);
+            return visible(response);
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         }
@@ -161,7 +167,7 @@ public class HorarioSemanalController {
             @RequestParam("fecha") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha) {
         try {
             HorarioSemanalResponseDTO response = horarioSemanalService.obtenerPorFecha(fecha);
-            return ResponseEntity.ok(response);
+            return visible(response);
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         }

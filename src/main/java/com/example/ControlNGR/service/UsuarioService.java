@@ -74,7 +74,7 @@ public class UsuarioService {
         if (!puedeIngresar(u)) {
             // Solo con la contraseña correcta se dice el motivo: así no se revela nada a quien no la sabe
             if (soloDepartamentoInactivo(u)) throw new AccesoDenegadoException(DEPARTAMENTO_INACTIVO);
-            return Optional.empty();
+            throw new com.example.ControlNGR.security.CuentaInactivaException();
         }
         u.setUltimoAcceso(LocalDateTime.now());
         return Optional.of(usuarioRepository.save(u));

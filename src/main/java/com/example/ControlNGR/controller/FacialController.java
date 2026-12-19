@@ -5,6 +5,7 @@ import com.example.ControlNGR.entity.Usuario;
 import com.example.ControlNGR.security.AccesoDenegadoException;
 import com.example.ControlNGR.security.Roles;
 import com.example.ControlNGR.security.UsuarioActual;
+import com.example.ControlNGR.service.AlcanceService;
 import com.example.ControlNGR.service.EmpleadoService;
 import com.example.ControlNGR.service.FacialService;
 import org.springframework.http.ResponseEntity;
@@ -24,8 +25,11 @@ public class FacialController {
     private final FacialService facialService;
     private final EmpleadoService empleadoService;
     private final UsuarioActual usuarioActual;
+    private final AlcanceService alcanceService;
 
-    public FacialController(FacialService facialService, EmpleadoService empleadoService, UsuarioActual usuarioActual) {
+    public FacialController(FacialService facialService, EmpleadoService empleadoService, UsuarioActual usuarioActual,
+                           AlcanceService alcanceService) {
+        this.alcanceService = alcanceService;
         this.facialService = facialService;
         this.empleadoService = empleadoService;
         this.usuarioActual = usuarioActual;
@@ -130,7 +134,7 @@ public class FacialController {
         Empleado objetivo = empleadoService.findById(empleadoId)
                 .orElseThrow(() -> new IllegalArgumentException("Empleado no encontrado"));
         boolean propio = editor.getEmpleado() != null && editor.getEmpleado().getId().equals(empleadoId);
-        if (propio || !Roles.puedeAdministrar(editor.getRol(), objetivo.getRol())) {
+        if (propio || !alcanceService.gestiona(editor, objetivo.getRol())) {
             throw new AccesoDenegadoException("No tiene permisos sobre el rostro de este colaborador");
         }
         return objetivo;

@@ -62,10 +62,13 @@ public class ReporteAsistenciaService {
     private final DepartamentoRepository departamentoRepository;
     private final ParametroService parametroService;
     private final ResumenAsistenciaService resumenService;
+    private final AlcanceService alcanceService;
 
     public ReporteAsistenciaService(NamedParameterJdbcTemplate jdbc, UsuarioActual usuarioActual,
                                     EmpleadoRepository empleadoRepository, DepartamentoRepository departamentoRepository,
-                                    ParametroService parametroService, ResumenAsistenciaService resumenService) {
+                                    ParametroService parametroService, ResumenAsistenciaService resumenService,
+                                    AlcanceService alcanceService) {
+        this.alcanceService = alcanceService;
         this.jdbc = jdbc;
         this.usuarioActual = usuarioActual;
         this.empleadoRepository = empleadoRepository;
@@ -78,11 +81,7 @@ public class ReporteAsistenciaService {
 
     /** Roles que ve quien consulta, o null si ve a todos (dirección, gerencia y jefaturas). */
     public Set<String> rolesVisibles(Usuario u) {
-        String rol = u.getRol();
-        if (Roles.esGerencia(rol)) return null;
-        if (Roles.SUPERVISOR.equalsIgnoreCase(rol)) return Roles.OPERATIVOS;
-        if (Roles.GESTOR.equalsIgnoreCase(rol)) return Set.of(Roles.ASISTENTE);
-        throw new AccesoDenegadoException("Solo las jefaturas consultan el dashboard de asistencia");
+        return alcanceService.alcanceReportes(u);
     }
 
     static boolean dentroDelAlcance(Set<String> roles, String rolColaborador) {
@@ -92,6 +91,7 @@ public class ReporteAsistenciaService {
     /** Condición SQL del alcance sobre el rol actual del colaborador (alias {@code e} de empleados); vacía si ve a todos. */
     public static String condicionAlcance(Set<String> roles, MapSqlParameterSource p) {
         if (roles == null) return "";
+        if (roles.isEmpty()) return " AND 1=0";
         p.addValue("alcance", roles);
         return " AND EXISTS (SELECT 1 FROM usuarios us JOIN tipos_usuario tu ON tu.id = us.tipo_usuario_id"
                 + " WHERE us.empleado_id = e.id AND LOWER(tu.codigo) IN (:alcance))";

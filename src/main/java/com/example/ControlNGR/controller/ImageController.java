@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import com.example.ControlNGR.service.AlcanceService;
 import com.example.ControlNGR.service.ImageService;
 import com.example.ControlNGR.service.EmpleadoService;
 import com.example.ControlNGR.service.JWTUtil;
@@ -21,6 +22,9 @@ public class ImageController {
 
     private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(ImageController.class);
     
+    @Autowired
+    private AlcanceService alcanceService;
+
     @Autowired
     private ImageService imageService;
     
@@ -64,7 +68,7 @@ public class ImageController {
             // Verificar permisos: Solo admin, supervisor o el propio usuario
             com.example.ControlNGR.entity.Usuario editor = usuarioActual.requerido();
             boolean esPropio = editor.getEmpleado() != null && editor.getEmpleado().getId().equals(empleadoId);
-            boolean puedeModificar = esPropio || Roles.puedeAdministrar(editor.getRol(), empleado.getRol());
+            boolean puedeModificar = esPropio || alcanceService.gestiona(editor, empleado.getRol());
 
             if (!puedeModificar) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)

@@ -130,7 +130,12 @@ class ResumenAsistenciaTest {
         NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
         JdbcTemplate plano = mock(JdbcTemplate.class);
         when(jdbc.getJdbcTemplate()).thenReturn(plano);
-        ReporteAsistenciaService servicio = new ReporteAsistenciaService(jdbc, null, null, null, parametros, null);
+        com.example.ControlNGR.repository.ReglaAlcanceRepository reglas = mock(com.example.ControlNGR.repository.ReglaAlcanceRepository.class);
+        when(reglas.rolesACargo(any(), any())).thenReturn(java.util.List.of());
+        when(reglas.rolesACargo("supervisor", com.example.ControlNGR.entity.PermisoAlcance.GESTIONA)).thenReturn(java.util.List.of("tecnico", "hd", "noc", "bo"));
+        when(reglas.rolesACargo("gestor", com.example.ControlNGR.entity.PermisoAlcance.GESTIONA)).thenReturn(java.util.List.of("asistente"));
+        AlcanceService alcance = new AlcanceService(reglas, mock(com.example.ControlNGR.repository.AlcanceEmpleadoRepository.class));
+        ReporteAsistenciaService servicio = new ReporteAsistenciaService(jdbc, null, null, null, parametros, null, alcance);
 
         assertNull(servicio.rolesVisibles(empleado("jefe").getUsuario()), "las jefaturas ven a todos");
         Set<String> supervisor = servicio.rolesVisibles(empleado("supervisor").getUsuario());

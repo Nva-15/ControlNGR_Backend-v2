@@ -9,6 +9,7 @@ import com.example.ControlNGR.repository.EmpleadoRepository;
 import com.example.ControlNGR.security.AccesoDenegadoException;
 import com.example.ControlNGR.security.Roles;
 import com.example.ControlNGR.security.UsuarioActual;
+import com.example.ControlNGR.service.AlcanceService;
 import com.example.ControlNGR.service.FeriadoLaboradoService;
 import com.example.ControlNGR.service.SaldoService;
 import com.example.ControlNGR.service.SolicitudService;
@@ -31,10 +32,13 @@ public class SaldoController {
     private final SolicitudService solicitudService;
     private final EmpleadoRepository empleadoRepository;
     private final UsuarioActual usuarioActual;
+    private final AlcanceService alcanceService;
 
     public SaldoController(SaldoService saldoService, VacacionesService vacacionesService,
                            FeriadoLaboradoService feriadoLaboradoService, SolicitudService solicitudService,
-                           EmpleadoRepository empleadoRepository, UsuarioActual usuarioActual) {
+                           EmpleadoRepository empleadoRepository, UsuarioActual usuarioActual,
+                           AlcanceService alcanceService) {
+        this.alcanceService = alcanceService;
         this.saldoService = saldoService;
         this.vacacionesService = vacacionesService;
         this.feriadoLaboradoService = feriadoLaboradoService;
@@ -87,7 +91,7 @@ public class SaldoController {
         if (Roles.esAdmin(u.getRol()) || Roles.esGerencia(u.getRol())) return;
         Empleado actual = u.getEmpleado();
         if (actual != null && (actual.getId().equals(objetivo.getId())
-                || Roles.puedeAdministrar(u.getRol(), objetivo.getRol())
+                || alcanceService.gestiona(u, objetivo.getRol())
                 || solicitudService.puedeAprobar(actual, objetivo))) return;
         throw new AccesoDenegadoException("No tiene permisos para ver los saldos de este empleado");
     }

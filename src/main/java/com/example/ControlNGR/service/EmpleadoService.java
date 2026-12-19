@@ -33,6 +33,9 @@ public class EmpleadoService {
     private static final Logger logger = LoggerFactory.getLogger(EmpleadoService.class);
 
     @Autowired
+    private AlcanceService alcanceService;
+
+    @Autowired
     private EmpleadoRepository empleadoRepository;
 
     @Autowired
@@ -240,8 +243,8 @@ public class EmpleadoService {
                                                                        org.springframework.data.domain.Pageable pedido) {
         String filtroEstado = estadoLista(estado);
         boolean dniTodos = Roles.esAdmin(lector.getRol());
-        java.util.List<String> rolesDni = dniTodos ? java.util.List.of() : Roles.PERSONAL.stream()
-                .filter(r -> Roles.puedeAdministrar(lector.getRol(), r)).toList();
+        java.util.List<String> rolesDni = dniTodos ? java.util.List.of()
+                : new java.util.ArrayList<>(alcanceService.rolesQueGestiona(lector));
         return empleadoRepository.buscarPagina(com.example.ControlNGR.dto.Pagina.patron(q), filtroEstado, departamentoId,
                 rol == null || rol.isBlank() ? null : rol.trim().toLowerCase(), dniTodos,
                 rolesDni.isEmpty() ? java.util.List.of("-") : rolesDni, false, pedido);

@@ -21,6 +21,7 @@ import com.example.ControlNGR.repository.DepartamentoRepository;
 import com.example.ControlNGR.repository.TipoUsuarioRepository;
 import com.example.ControlNGR.security.Roles;
 import com.example.ControlNGR.security.UsuarioActual;
+import com.example.ControlNGR.service.AlcanceService;
 import com.example.ControlNGR.service.EmpleadoService;
 import com.example.ControlNGR.service.PuestoService;
 
@@ -42,6 +43,7 @@ public class EmpleadoController {
     private final TipoUsuarioRepository tipoUsuarioRepository;
     private final ObjectMapper objectMapper;
     private final PuestoService puestoService;
+    private final AlcanceService alcanceService;
 
     /** Datos que solo ven el propio colaborador, quienes lo administran y el admin (Ley 29733). */
     private static final Set<String> DATOS_RESERVADOS = Set.of("tipoDocumento", "dni", "username", "usuarioActivo");
@@ -49,7 +51,8 @@ public class EmpleadoController {
     public EmpleadoController(EmpleadoService empleadoService, UsuarioActual usuarioActual,
                               DepartamentoRepository departamentoRepository,
                               TipoUsuarioRepository tipoUsuarioRepository, ObjectMapper objectMapper,
-                              PuestoService puestoService) {
+                              PuestoService puestoService, AlcanceService alcanceService) {
+        this.alcanceService = alcanceService;
         this.puestoService = puestoService;
         this.objectMapper = objectMapper;
         this.empleadoService = empleadoService;
@@ -105,7 +108,7 @@ public class EmpleadoController {
      * del directorio (nombre, cargo, area, foto, cumpleaños).
      */
     private Object vista(Empleado empleado, Usuario lector) {
-        if (Roles.esAdmin(lector.getRol()) || Roles.puedeAdministrar(lector.getRol(), empleado.getRol())) {
+        if (Roles.esAdmin(lector.getRol()) || alcanceService.gestiona(lector, empleado.getRol())) {
             // Quien lo administra ve además su acceso: último ingreso y si debe cambiar la contraseña
             Map<String, Object> m = objectMapper.convertValue(empleado, new TypeReference<LinkedHashMap<String, Object>>() {});
             m.put("ultimoAcceso", empleado.getUltimoAcceso());
@@ -242,15 +245,15 @@ public class EmpleadoController {
     }
 
     private boolean puedeEditarEmpleado(Usuario editor, Empleado objetivo) {
-        return esMismoPerfil(editor, objetivo) || Roles.puedeAdministrar(editor.getRol(), objetivo.getRol());
+        return esMismoPerfil(editor, objetivo) || alcanceService.gestiona(editor, objetivo.getRol());
     }
 
     private boolean puedeEliminarEmpleado(Usuario editor, Empleado objetivo) {
-        return !esMismoPerfil(editor, objetivo) && Roles.puedeAdministrar(editor.getRol(), objetivo.getRol());
+        return !esMismoPerfil(editor, objetivo) && alcanceService.gestiona(editor, objetivo.getRol());
     }
 
     private boolean puedeModificarEstado(Usuario editor, Empleado objetivo) {
-        return !esMismoPerfil(editor, objetivo) && Roles.puedeAdministrar(editor.getRol(), objetivo.getRol());
+        return !esMismoPerfil(editor, objetivo) && alcanceService.gestiona(editor, objetivo.getRol());
     }
 
     /** Elimina un empleado. */

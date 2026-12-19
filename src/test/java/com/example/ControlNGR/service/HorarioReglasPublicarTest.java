@@ -126,4 +126,38 @@ class HorarioReglasPublicarTest {
 
         assertTrue(servicio.diasDeDescanso(1, LUNES, LUNES).isEmpty());
     }
+
+    @Test
+    void editarUnDiaSueltoTambienValidaLasHoras() {
+        HorarioSemanalDetalle lunes = semanaDe(empleado(1, "Ana"), true).get(0);
+        lunes.setId(77);
+        when(detalleRepo.findById(77)).thenReturn(Optional.of(lunes));
+        when(detalleRepo.findByHorarioSemanalIdAndEmpleadoId(anyInt(), anyInt())).thenReturn(semanaDe(empleado(1, "Ana"), true));
+        com.example.ControlNGR.dto.DetalleHorarioDiaDTO datos = new com.example.ControlNGR.dto.DetalleHorarioDiaDTO();
+        datos.setHoraEntrada("08:30");
+        datos.setHoraSalida("08:00");
+
+        assertThrows(IllegalArgumentException.class, () -> servicio.actualizarDetalle(77, datos));
+    }
+
+    private static com.example.ControlNGR.dto.HorarioSemanalRequestDTO rango(LocalDate inicio, LocalDate fin) {
+        com.example.ControlNGR.dto.HorarioSemanalRequestDTO r = new com.example.ControlNGR.dto.HorarioSemanalRequestDTO();
+        r.setFechaInicio(inicio);
+        r.setFechaFin(fin);
+        return r;
+    }
+
+    @Test
+    void laSemanaDebeEmpezarEnLunes() {
+        LocalDate miercoles = LUNES.plusDays(2);
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> servicio.generarSemana(rango(miercoles, miercoles.plusDays(6))));
+        assertTrue(e.getMessage().contains("lunes"), e.getMessage());
+    }
+
+    @Test
+    void laSemanaDebeTerminarElDomingo() {
+        assertThrows(IllegalArgumentException.class, () -> servicio.generarSemana(rango(LUNES, LUNES.plusDays(4))));
+        assertThrows(IllegalArgumentException.class, () -> servicio.generarSemana(rango(LUNES, LUNES.plusDays(7))));
+    }
 }

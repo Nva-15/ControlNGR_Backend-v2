@@ -68,18 +68,48 @@ public record TurnoSemanaDTO(List<Dia> dias, Boolean guardarComoBase, LocalDate 
             if (horaEntrada == null || horaSalida == null) {
                 throw new IllegalArgumentException("Indique la hora de entrada y de salida (" + clave + ")");
             }
-            if (horaEntrada.equals(horaSalida)) {
-                throw new IllegalArgumentException("La hora de salida debe ser distinta a la de entrada (" + clave + ")");
-            }
-            if (!esTarde()) {
-                if ((horaAlmuerzoInicio == null) != (horaAlmuerzoFin == null)) {
-                    throw new IllegalArgumentException("Indique el inicio y el fin del refrigerio (" + clave + ")");
-                }
-                if (horaAlmuerzoInicio != null && !horaAlmuerzoInicio.isBefore(horaAlmuerzoFin)) {
-                    throw new IllegalArgumentException("El fin del refrigerio debe ser posterior a su inicio (" + clave + ")");
-                }
-            }
+            validarJornada(horaEntrada, horaSalida, almuerzoInicio(), almuerzoFin(), clave);
         }
+    }
+
+    /** Duración máxima de un turno, en horas. */
+    public static final int MAX_HORAS_TURNO = 16;
+
+    /**
+     * Horas de un día laboral: la salida distinta de la entrada (si es menor, el turno cruza la medianoche), hasta
+     * {@value #MAX_HORAS_TURNO} horas, y el refrigerio (si lo tiene) completo y dentro del turno.
+     */
+    public static void validarJornada(LocalTime entrada, LocalTime salida, LocalTime almInicio, LocalTime almFin, String clave) {
+        String dia = clave != null ? " (" + clave + ")" : "";
+        if (entrada.equals(salida)) {
+            throw new IllegalArgumentException("La hora de salida debe ser distinta a la de entrada" + dia);
+        }
+        int duracion = desde(entrada, salida);
+        if (duracion > MAX_HORAS_TURNO * 60) {
+            throw new IllegalArgumentException("El turno de " + entrada + " a " + salida + " dura más de " + MAX_HORAS_TURNO
+                    + " horas: revise la hora de entrada y de salida" + dia);
+        }
+        if ((almInicio == null) != (almFin == null)) {
+            throw new IllegalArgumentException("Indique el inicio y el fin del refrigerio" + dia);
+        }
+        if (almInicio == null) return;
+        int ini = desde(entrada, almInicio);
+        int fin = almFin.equals(entrada) ? 0 : desde(entrada, almFin);
+        if (fin <= ini) {
+            throw new IllegalArgumentException("El fin del refrigerio debe ser posterior a su inicio" + dia);
+        }
+        if (fin > duracion) {
+            throw new IllegalArgumentException("El refrigerio debe estar dentro del turno (" + entrada + " a " + salida + ")" + dia);
+        }
+        if (ini == 0 && fin == duracion) {
+            throw new IllegalArgumentException("El refrigerio no puede ocupar todo el turno" + dia);
+        }
+    }
+
+    /** Minutos desde {@code a} hasta {@code b}, contando el paso por la medianoche. */
+    private static int desde(LocalTime a, LocalTime b) {
+        int m = (b.toSecondOfDay() - a.toSecondOfDay()) / 60;
+        return m < 0 ? m + 24 * 60 : m;
     }
 
     /** Valida cada día; los días no se repiten. */

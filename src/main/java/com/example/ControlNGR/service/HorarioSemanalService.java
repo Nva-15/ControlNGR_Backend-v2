@@ -793,6 +793,16 @@ public class HorarioSemanalService {
             }
         }
         aplicarFunciones(detalle, datos.getFunciones());
+        validarHoras(detalle);
+    }
+
+    /** Un día laboral con sus horas debe cumplir las reglas del turno (duración y refrigerio). */
+    private static void validarHoras(HorarioSemanalDetalle d) {
+        if (TurnoSemanaDTO.LABORAL.equals(d.getTipoDia()) && d.getHoraEntrada() != null && d.getHoraSalida() != null) {
+            boolean tarde = "tarde".equalsIgnoreCase(d.getTurno());
+            TurnoSemanaDTO.validarJornada(d.getHoraEntrada(), d.getHoraSalida(), tarde ? null : d.getHoraAlmuerzoInicio(),
+                    tarde ? null : d.getHoraAlmuerzoFin(), d.getFecha() != null ? d.getFecha().toString() : null);
+        }
     }
 
     /** Las funciones solo aplican a días laborales; si no se envían, se conservan. */
@@ -845,6 +855,7 @@ public class HorarioSemanalService {
             }
         }
         aplicarFunciones(detalle, request.getFunciones());
+        validarHoras(detalle);
         validarDescansoFeriado(detalle);
 
         detalle.setOrigenTipoDia("manual");
@@ -1034,10 +1045,14 @@ public class HorarioSemanalService {
         if (fechaInicio.isAfter(fechaFin)) {
             throw new RuntimeException("La fecha de inicio no puede ser posterior a la fecha de fin");
         }
-        // Verificar que sea aproximadamente una semana (5-9 días)
-        long dias = java.time.temporal.ChronoUnit.DAYS.between(fechaInicio, fechaFin) + 1;
-        if (dias < 5 || dias > 9) {
-            throw new RuntimeException("El rango debe ser de aproximadamente una semana (5-9 días)");
+        // Una semana de horarios va de lunes a domingo (la regla del descanso cuenta 7 días)
+        if (fechaInicio.getDayOfWeek() != java.time.DayOfWeek.MONDAY) {
+            throw new IllegalArgumentException("La semana debe empezar un lunes (el " + fechaInicio.format(
+                    java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + " no lo es)");
+        }
+        if (!fechaFin.equals(fechaInicio.plusDays(6))) {
+            throw new IllegalArgumentException("La semana debe terminar el domingo " + fechaInicio.plusDays(6).format(
+                    java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")));
         }
     }
 

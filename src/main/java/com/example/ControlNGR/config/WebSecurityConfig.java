@@ -128,7 +128,10 @@ public class WebSecurityConfig {
                 .requestMatchers("/api/asistencia/**", "/api/solicitudes/**", "/api/saldos/**", "/api/notificaciones/**")
                     .hasAnyRole(Roles.AUTH_PERSONAL)
 
-                // EVENTOS - ver, responder y comentar: todo el personal; crear/editar/eliminar: gestion
+                // EVENTOS - ver, responder y comentar: todo el personal; crear/editar/eliminar y ver los
+                // resultados (respuestas de cada persona y estadísticas): gestion
+                .requestMatchers(HttpMethod.GET, "/api/eventos/*/estadisticas", "/api/eventos/*/respuestas")
+                    .hasAnyRole(Roles.AUTH_GESTION)
                 .requestMatchers(HttpMethod.GET, "/api/eventos/**").hasAnyRole(Roles.AUTH_PERSONAL)
                 .requestMatchers(HttpMethod.POST, "/api/eventos/responder", "/api/eventos/*/comentarios")
                     .hasAnyRole(Roles.AUTH_PERSONAL)

@@ -210,7 +210,8 @@ public class HorarioService {
             }
             horario.setTipoDia(plantilla.getTipoDia() != null ? plantilla.getTipoDia().toLowerCase() : "normal");
 
-            Horario guardado = horarioRepository.save(horario);
+            validarHoras(horario);
+        Horario guardado = horarioRepository.save(horario);
             resultados.add(new HorarioResponseDTO(guardado));
         }
 
@@ -254,6 +255,7 @@ public class HorarioService {
         }
         horario.setTipoDia(request.getTipoDia() != null ? request.getTipoDia().toLowerCase() : "normal");
 
+        validarHoras(horario);
         Horario guardado = horarioRepository.save(horario);
         horarioSemanalService.completarDiasSinHorarioBase(empleado.getId());
         return new HorarioResponseDTO(guardado);
@@ -291,6 +293,7 @@ public class HorarioService {
         }
         horario.setTipoDia(request.getTipoDia() != null ? request.getTipoDia().toLowerCase() : "normal");
 
+        validarHoras(horario);
         Horario guardado = horarioRepository.save(horario);
         horarioSemanalService.completarDiasSinHorarioBase(empleado.getId());
         return new HorarioResponseDTO(guardado);
@@ -325,6 +328,7 @@ public class HorarioService {
                 horario.setHoraAlmuerzoFin(plantilla.getHoraAlmuerzoFin());
             }
             horario.setTipoDia("normal");
+            validarHoras(horario);
             return new HorarioResponseDTO(horarioRepository.save(horario));
         }).collect(Collectors.toList());
         horarioSemanalService.completarDiasSinHorarioBase(empleadoId);
@@ -373,12 +377,22 @@ public class HorarioService {
             }
         }
 
+        validarHoras(horario);
         Horario actualizado = horarioRepository.save(horario);
         horarioSemanalService.completarDiasSinHorarioBase(actualizado.getEmpleado().getId());
         return new HorarioResponseDTO(actualizado);
     }
 
     /** Duraciones y horas sugeridas con las que la pantalla arma los turnos (todo se puede cambiar a mano). */
+    /** Un día laboral con sus horas debe cumplir las reglas del turno (duración y refrigerio). */
+    private static void validarHoras(Horario h) {
+        if (!"descanso".equals(h.getTipoDia()) && h.getHoraEntrada() != null && h.getHoraSalida() != null) {
+            boolean tarde = "tarde".equalsIgnoreCase(h.getTurno());
+            TurnoSemanaDTO.validarJornada(h.getHoraEntrada(), h.getHoraSalida(), tarde ? null : h.getHoraAlmuerzoInicio(),
+                    tarde ? null : h.getHoraAlmuerzoFin(), h.getDiaSemana());
+        }
+    }
+
     public Map<String, Object> configuracionTurnos() {
         return Map.of(
                 "jornadaMananaHoras", parametroService.decimal(ParametroService.JORNADA_MANANA_HORAS, java.math.BigDecimal.valueOf(9)),

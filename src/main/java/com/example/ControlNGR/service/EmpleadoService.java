@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.example.ControlNGR.dto.EmpleadoRequestDTO;
+import com.example.ControlNGR.entity.Correo;
 import com.example.ControlNGR.entity.DocumentoIdentidad;
 import com.example.ControlNGR.entity.Empleado;
 import com.example.ControlNGR.entity.Puesto;
@@ -160,12 +161,7 @@ public class EmpleadoService {
         if (datos.containsKey("email")) {
             String nuevoEmail = (String) datos.get("email");
             if (nuevoEmail != null && !nuevoEmail.trim().isEmpty()) {
-                String emailLimpio = nuevoEmail.trim().toLowerCase();
-
-                if (!emailLimpio.matches("^[A-Za-z0-9+_.-]+@(.+)$")) {
-                    throw new RuntimeException("Formato de email inválido");
-                }
-
+                String emailLimpio = Correo.normalizar(nuevoEmail);
                 Optional<Empleado> empleadoExistente = empleadoRepository.findFirstByEmail(emailLimpio);
                 if (empleadoExistente.isPresent() && !empleadoExistente.get().getId().equals(empleadoId)) {
                     throw new RuntimeException("El email ya está registrado por otro usuario");
@@ -368,10 +364,7 @@ public class EmpleadoService {
                 ? puestoAsignable(datos.getPuestoId(), empleado) : null;
         if (puestoNuevo != null) aplicarPuesto(empleado, puestoNuevo);
         if (datos.getEmail() != null && !datos.getEmail().trim().isEmpty()) {
-            String emailLimpio = datos.getEmail().trim().toLowerCase();
-            if (!emailLimpio.contains("@") || !emailLimpio.contains(".")) {
-                throw new RuntimeException("Formato de email inválido");
-            }
+            String emailLimpio = Correo.normalizar(datos.getEmail());
             Optional<Empleado> conEmail = empleadoRepository.findFirstByEmail(emailLimpio);
             if (conEmail.isPresent() && !conEmail.get().getId().equals(id)) {
                 throw new RuntimeException("El email ya está registrado por otro empleado");
@@ -469,8 +462,11 @@ public class EmpleadoService {
             identificador = identificador + "-" + empleado.getDni();
         }
         empleado.setIdentificador(identificador);
-        String email = datos.getEmail();
-        empleado.setEmail(email == null || email.isBlank() ? null : email.trim().toLowerCase());
+        String email = Correo.normalizar(datos.getEmail());
+        if (email != null && empleadoRepository.existsByEmail(email)) {
+            throw new RuntimeException("El email ya está registrado por otro empleado");
+        }
+        empleado.setEmail(email);
 
         empleado = empleadoRepository.save(empleado);
         usuarioService.crearParaEmpleado(empleado, datos.getUsername(), datos.getPassword(), puesto.getRol());
